@@ -49,6 +49,17 @@ test("a checkpoint counts when the truck crosses detector and gate forwards; bes
   assert.equal(S.testCheckpoint(r3, r3.trucks[0], dt), 0);
 });
 
+test("a network truck whose owner counts its passes: the gate is tested, the pass is not counted here", () => {
+  const cps = oneCheckpoint();
+  const race = S.createRace([truckAt(1000, 1098 - 9.2 + 0.4, 30)], cps, [], 1, 1);
+  race.clock = 5;
+  const t = race.trucks[0];
+  t.passesFromOwner = true;
+  assert.equal(S.testCheckpoint(race, t, 1 / 60), 2, "a pass, as the gate state");
+  assert.equal(t.state, 2);
+  assert.deepEqual([t.laps, t.passCount, t.checkpoint, t.splits.length], [0, 0, 0, 0], "nothing counted");
+});
+
 test("the split is the moment of crossing: clock - start - depth / speed", () => {
   const cps = oneCheckpoint();
   const t = truckAt(1000, 1098 - 9.2 + 0.5, 30);

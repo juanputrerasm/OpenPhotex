@@ -41,6 +41,8 @@
                      treats them as 0), 131 u8 0
 */
 
+import { wtrHeightRange, type V6HeightWindow } from "./wtr.ts";
+
 export const WFL_MAGIC = "MWFL";
 export const WFL_HEADER = 32;
 export const WFL_DIRENTRY = 16;
@@ -204,10 +206,15 @@ function putName(out: Uint8Array, o: number, name: string, what: string) {
 
 /**
  * Whether a fall's height fits version 1, the 256-cell world's file: 0..4096 half-feet (the engine accepts 1..4096;
- * 0 is left to its record check, as Traxx writes it).
+ * 0 is left to its record check, as Traxx writes it). With `heightWindow` (a 256-cell .SI3's step and base) a height in
+ * the track's window 2 * base + 1 .. 2 * (base + 65536 / step) fits too, as with the lakes (wtrV1HeightOk).
  */
-export function wflFallFitsV1(f: Pick<WflWriteFall, "height">): boolean {
-  return Number.isInteger(f.height) && f.height >= 0 && f.height <= 4096;
+export function wflFallFitsV1(f: Pick<WflWriteFall, "height">, heightWindow?: V6HeightWindow): boolean {
+  if (!Number.isInteger(f.height)) return false;
+  if (f.height >= 0 && f.height <= 4096) return true;
+  if (!heightWindow) return false;
+  const [lo, hi] = wtrHeightRange(2, heightWindow.step, heightWindow.base);
+  return f.height >= lo && f.height <= hi;
 }
 
 /**
@@ -217,9 +224,10 @@ export function wflFallFitsV1(f: Pick<WflWriteFall, "height">): boolean {
  * the file cannot hold.
  *
  * `cells` is the world's size (track format version 6), and it picks the version (section 9.3):
- * 256 writes version 1 (a fall above 4096 half-feet throws), 512 version 2.
+ * 256 writes version 1 (a fall above 4096 half-feet throws, unless it is in `heightWindow`, the 256-cell .SI3's height
+ * window), 512 version 2.
  */
-export function writeWfl(falls: readonly WflWriteFall[], opts: { cells?: number } = {}): Uint8Array {
+export function writeWfl(falls: readonly WflWriteFall[], opts: { cells?: number; heightWindow?: V6HeightWindow } = {}): Uint8Array {
   if (falls.length < 1 || falls.length > WFL_MAX_FALLS) throw new RangeError("WFL: 1 to 64 falls");
   const cells = opts.cells ?? 256;
   if (cells !== 256 && cells !== 512) throw new RangeError(`WFL: a world of ${cells} cells (256 or 512)`);
@@ -256,7 +264,9 @@ export function writeWfl(falls: readonly WflWriteFall[], opts: { cells?: number 
     out[p + 2] = f.points.length;
     v.setUint16(p + 4, f.flags & 0xffff, true);
     v.setUint16(p + 6, f.speed & 0xffff, true);
-    if (major === 1 && !wflFallFitsV1(f)) throw new RangeError(`WFL: fall ${i + 1} is ${f.height} half-feet high; a 256-cell world's falls (version 1) are 0..4096`);
+    if (major === 1 && !wflFallFitsV1(f, opts.heightWindow)) {
+      throw new RangeError(`WFL: fall ${i + 1} is ${f.height} half-feet high; a 256-cell world's falls (version 1) are 0..4096${opts.heightWindow ? `, or ${wtrHeightRange(2, opts.heightWindow.step, opts.heightWindow.base).join("..")} (its height range)` : ""}`);
+    }
     if (!Number.isInteger(f.height)) throw new RangeError(`WFL: fall ${i + 1} height ${f.height} is not whole half-feet`);
     if (major === 1) v.setUint32(p + 8, f.height >>> 0, true); else v.setInt32(p + 8, f.height, true);
     f.points.forEach((pt, k) => {

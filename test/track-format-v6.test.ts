@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { inflateSync } from "node:zlib";
 import {
-  readTxvV6, readTxvInfo, writeTxv, parseTxv, setTxvValues, txvUsesV6Keys, txvValue,
+  readTxvV6, readTxvInfo, writeTxv, parseTxv, parseTxvAsEngine, setTxvValues, txvUsesV6Keys, txvValue,
   decodeMtm2V6Heights, mtm2V6HeightsH128, mtm2V6HeightsFt, mtm2V6StepAndBase, mtm2V6SamplesFromFt, encodeMtm2HeightRaw16,
   encodeGreyPng, deflateZlib, crc32, decodePngSamples, inflateZlib, terrainSplineExpand,
   checkMtm2GridSize, mtm2GroundBoxDepth, mtm2GroundBoxHeightFt, decodeGroundBoxes, encodeGroundBoxes, emptyGroundBoxGrids, buildMtm2Lte,
@@ -42,12 +42,12 @@ test("readTxvV6 fills the defaults", () => {
     formatVersion: 6, worldCells: 256, worldFt: 8192, terrainHeightMap: null, terrainHeightStep: 128, terrainHeightBase: 0,
     terrainGrid: null, warnings: [],
   });
-  const w = readTxvV6("# x\r\nFORMATVERSION=6\r\nworldcells=512\r\nterrainHeightMap=DATA\\CHI1_H.PNG\r\nterrainHeightStep=32\r\nterrainHeightBase=-12\r\nterrainGrid=Spline\r\ntool=Traxx\r\n");
+  const w = readTxvV6("# x\r\nFORMATVERSION=6\r\nworldcells=512\r\nterrainHeightMap=DATA\\CHI1_H.PNG\r\nterrainHeightStep=32\r\nterrainHeightBase=12\r\nterrainGrid=Spline\r\ntool=Traxx\r\n");
   assert.equal(w.worldCells, 512);
   assert.equal(w.worldFt, 16384);
   assert.equal(w.terrainHeightMap, "DATA\\CHI1_H.PNG");
   assert.equal(w.terrainHeightStep, 32);
-  assert.equal(w.terrainHeightBase, -12);
+  assert.equal(w.terrainHeightBase, 12);
   assert.equal(w.terrainGrid, "spline");
 });
 
@@ -58,14 +58,29 @@ test("readTxvV6 refuses a value outside the allowed ones, naming the key", () =>
   throwsKey(() => readTxvV6("formatVersion=six\r\n"), "formatVersion");
   for (const v of ["0", "128", "384", "1024", "256.0", "x"]) throwsKey(() => readTxvV6(`formatVersion=6\r\nworldCells=${v}\r\nterrainHeightMap=A.RAW\r\n`), "worldCells");
   for (const v of ["0", "3", "256", "-1", "1.5", "64ft"]) throwsKey(() => readTxvV6(`formatVersion=6\r\nterrainHeightStep=${v}\r\n`), "terrainHeightStep");
-  for (const v of ["-32769", "32768", "12.5", ""]) throwsKey(() => readTxvV6(`formatVersion=6\r\nterrainHeightBase=${v}\r\n`), "terrainHeightBase");
-  throwsKey(() => readTxvV6("formatVersion=6\r\nterrainGrid=smooth\r\n"), "terrainGrid");
+  for (const v of ["-1", "-32768", "32768", "12.5", ""]) throwsKey(() => readTxvV6(`formatVersion=6\r\nterrainHeightBase=${v}\r\n`), "terrainHeightBase");
   throwsKey(() => readTxvV6("formatVersion=6\r\nterrainHeightMap=DATA\\X_H.TGA\r\n"), "terrainHeightMap");
   throwsKey(() => readTxvV6("formatVersion=6\r\nworldCells=512\r\n"), "terrainHeightMap");
   // Every allowed step and the ends of the base range load.
   for (const step of [1, 2, 4, 8, 16, 32, 64, 128]) assert.equal(readTxvV6(`formatVersion=6\r\nterrainHeightStep=${step}\r\n`).terrainHeightStep, step);
-  assert.equal(readTxvV6("formatVersion=6\r\nterrainHeightBase=-32768\r\n").terrainHeightBase, -32768);
+  assert.equal(readTxvV6("formatVersion=6\r\nterrainHeightBase=0\r\n").terrainHeightBase, 0);
   assert.equal(readTxvV6("formatVersion=6\r\nterrainHeightBase=+32767\r\n").terrainHeightBase, 32767);
+});
+
+test("Community Patch 4 2.0.52.4's reading of a .TXV (F1)", () => {
+  // A repeated key: the last one wins.
+  assert.equal(txvValue(parseTxv("formatVersion=5\r\nFORMATVERSION=6\r\n"), "formatVersion"), "6");
+  // An unknown terrainGrid reads as classic with a note, never a refusal.
+  const g = readTxvV6("formatVersion=6\r\nterrainGrid=smooth\r\n");
+  assert.equal(g.terrainGrid, null);
+  assert.match(g.warnings[0]!, /terrainGrid=smooth.*newer build/);
+  // A line over 255 characters is left out; a file over 64 KB is no record at all.
+  assert.equal(txvValue(parseTxvAsEngine(`tool=${"x".repeat(260)}\r\nformatVersion=6\r\n`), "tool"), null);
+  assert.equal(txvValue(parseTxvAsEngine(`tool=${"x".repeat(240)}\r\n`), "tool")?.length, 240);
+  assert.deepEqual(parseTxvAsEngine(`formatVersion=6\r\n# ${"x".repeat(65536)}\r\n`), []);
+  // The UI and race-rules keys.
+  const info = readTxvInfo("raceRules=Parallel\r\nuiSmall=UI\\A_S.BMP\r\nuiLarge=UI\\A_L.PNG\r\nlogo=UI\\A_LOGO.BMP\r\n");
+  assert.deepEqual([info.raceRules, info.uiSmall, info.uiLarge, info.logo], ["parallel", "UI\\A_S.BMP", "UI\\A_L.PNG", "UI\\A_LOGO.BMP"]);
 });
 
 test("a formatVersion above 6 loads with a warning", () => {
@@ -76,11 +91,11 @@ test("a formatVersion above 6 loads with a warning", () => {
 });
 
 test("readTxvInfo carries the new keys as written", () => {
-  const info = readTxvInfo("formatVersion=6\r\nworldCells=512\r\nterrainHeightMap=DATA\\A.RAW\r\nterrainHeightStep=32\r\nterrainHeightBase=-5\r\n");
+  const info = readTxvInfo("formatVersion=6\r\nworldCells=512\r\nterrainHeightMap=DATA\\A.RAW\r\nterrainHeightStep=32\r\nterrainHeightBase=5\r\n");
   assert.equal(info.worldCells, 512);
   assert.equal(info.terrainHeightMap, "DATA\\A.RAW");
   assert.equal(info.terrainHeightStep, 32);
-  assert.equal(info.terrainHeightBase, -5);
+  assert.equal(info.terrainHeightBase, 5);
   assert.equal(readTxvInfo("formatVersion=5\r\n").worldCells, null);
 });
 
@@ -151,7 +166,7 @@ test("the grid mode follows section 7.2's table", () => {
   assert.deepEqual(mode(fine, "classic"), ["fine", true]);
   assert.deepEqual(mode(fine, "spline"), ["fine", true]);
   assert.deepEqual(mode(fine, "fine"), ["fine", false]);
-  throwsKey(() => decodeMtm2V6Heights(coarse, { name: "A.RAW", cells: 256, terrainGrid: "bogus" }), "terrainGrid");
+  assert.equal(decodeMtm2V6Heights(coarse, { name: "A.RAW", cells: 256, terrainGrid: "bogus" }).mode, "classic", "an unknown terrainGrid reads as classic");
 });
 
 test("a grey PNG terrainHeightMap: 16-bit as stored, 8-bit as b << 8, colour refused", () => {
@@ -201,7 +216,7 @@ test("heights: base + sample / step, stored as 32-bit 1/128 ft with a shift", ()
 test("a writer's step and base (section 11)", () => {
   assert.deepEqual(mtm2V6StepAndBase(12, 1821), { step: 32, base: 12 }, "Pikes Peak");
   assert.deepEqual(mtm2V6StepAndBase(0.4, 89.2), { step: 128, base: 0 }, "Chicago");
-  assert.deepEqual(mtm2V6StepAndBase(-30.5, 500), { step: 64, base: -31 });
+  assert.throws(() => mtm2V6StepAndBase(-30.5, 500), /negative base/, "Community Patch 4 refuses a base below 0");
   assert.deepEqual(mtm2V6StepAndBase(0, 8000), { step: 8, base: 0 });
   assert.throws(() => mtm2V6StepAndBase(0, 70000), /65535/);
   const ft = [12, 12.03125, 1821];

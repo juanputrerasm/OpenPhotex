@@ -33,11 +33,28 @@ export function parseTxv(input: Uint8Array | string): TxvLine[] {
   return out;
 }
 
-/** The value of a key, compared without case, or null. */
+/** The value of a key, compared without case, or null. A repeated key: the last one wins, as Community Patch 4 2.0.52.4 reads it. */
 export function txvValue(lines: readonly TxvLine[], key: string): string | null {
   const wanted = key.toLowerCase();
-  for (const line of lines) if ("key" in line && line.key.toLowerCase() === wanted) return line.value;
-  return null;
+  let value: string | null = null;
+  for (const line of lines) if ("key" in line && line.key.toLowerCase() === wanted) value = line.value;
+  return value;
+}
+
+/** Community Patch 4's limits on a .TXV: a line of at most 255 characters, a file of at most 64 KB. */
+export const TXV_MAX_LINE = 255;
+export const TXV_MAX_BYTES = 65536;
+
+/**
+ * A .TXV as the engine reads it (Community Patch 4 2.0.52.4, F1): a file over 64 KB is unreadable,
+ * so the track loads as classic (no lines), and a line over 255 characters is left out. A tool that
+ * round-trips a record uses parseTxv, which keeps everything.
+ */
+export function parseTxvAsEngine(input: Uint8Array | string): TxvLine[] {
+  if (input.length > TXV_MAX_BYTES) return [];
+  const text = typeof input === "string" ? input : decoder.decode(input);
+  const kept = text.split(/\r\n|\r|\n/).filter((line) => line.length <= TXV_MAX_LINE).join("\n");
+  return parseTxv(kept);
 }
 
 /**
@@ -103,6 +120,12 @@ export interface TxvInfo {
   terrainHeights: string | null;
   /** Waterfalls in WORLD\<stem>.WFL (Traxx 1.7.1 writes it only with the file). */
   waterfalls: number | null;
+  /** drag, parallel or race: the track's rules are in WORLD\<level>.CPX (Community Patch 4 2.0.52.4, F8). */
+  raceRules: string | null;
+  /** Declared UI bitmaps, entry names used as written; null derives them as legacy tracks do. */
+  uiSmall: string | null;
+  uiLarge: string | null;
+  logo: string | null;
   /** Track format version 6 keys as written (readTxvV6 validates them): cells a side, 256 or 512. */
   worldCells: number | null;
   /** The entry holding the heights, a .PNG or a .RAW (version 6). */
@@ -123,6 +146,7 @@ export function readTxvInfo(input: Uint8Array | string | readonly TxvLine[]): Tx
     legacyFallback: bool("legacyFallback"), hdTextures: bool("hdTextures"), fogVolumes: int("fogVolumes"),
     vegetation: bool("vegetation"), vegTrees: int("vegTrees"), vegClumps: int("vegClumps"),
     terrainGrid: str("terrainGrid"), terrainHeights: str("terrainHeights"), waterfalls: int("waterfalls"),
+    raceRules: str("raceRules")?.toLowerCase() || null, uiSmall: str("uiSmall") || null, uiLarge: str("uiLarge") || null, logo: str("logo") || null,
     worldCells: int("worldCells"), terrainHeightMap: str("terrainHeightMap"), terrainHeightStep: int("terrainHeightStep"),
     terrainHeightBase: int("terrainHeightBase"),
   };
@@ -138,12 +162,14 @@ export function readTxvInfo(input: Uint8Array | string | readonly TxvLine[]): Tx
                        with worldCells=512, else absent means CP4's rules (DATA\<stem>.RAW or
                        terrainHeights)
     terrainHeightStep  steps per foot: 1, 2, 4, ..., 128 (default 128)
-    terrainHeightBase  whole feet added to every height, -32768..32767 (default 0)
+    terrainHeightBase  whole feet added to every height, 0..32767 (default 0; the draft allows
+                       a negative base, Community Patch 4 2.0.52.4 refuses it)
     terrainGrid        classic, spline or fine
 
   A value outside these is refused with a message naming the key, rather than guessed at
-  (section 5.2). A formatVersion above 6 loads with a warning. Keys are CP4's: case-insensitive,
-  the first line of a key wins (txvValue).
+  (section 5.2). A formatVersion above 6 loads with a warning, and so does an unknown terrainGrid
+  (read as classic, as CP4 does). Keys are CP4's: case-insensitive, the last line of a key wins
+  (txvValue).
 */
 export const TXV_V6_KEYS = ["formatVersion", "worldCells", "terrainHeightMap", "terrainHeightStep", "terrainHeightBase", "terrainGrid"] as const;
 /*
@@ -195,13 +221,13 @@ export function readTxvV6(input: Uint8Array | string | readonly TxvLine[] | null
   const step = whole("terrainHeightStep") ?? 128;
   if (!(MTM2_HEIGHT_STEPS as readonly number[]).includes(step)) throw new RangeError(`TXV: terrainHeightStep=${step}; allowed: 1, 2, 4, 8, 16, 32, 64 or 128`);
   const base = whole("terrainHeightBase") ?? 0;
-  if (base < -32768 || base > 32767) throw new RangeError(`TXV: terrainHeightBase=${base}; allowed: -32768 to 32767`);
+  if (base < 0 || base > 32767) throw new RangeError(`TXV: terrainHeightBase=${base}; allowed: 0 to 32767`);
   const gridRaw = txvValue(lines, "terrainGrid");
   let terrainGrid: TxvV6["terrainGrid"] = null;
   if (gridRaw !== null) {
     const g = gridRaw.toLowerCase();
-    if (g !== "classic" && g !== "spline" && g !== "fine") throw new RangeError(`TXV: terrainGrid=${gridRaw}; allowed: classic, spline or fine`);
-    terrainGrid = g;
+    if (g === "classic" || g === "spline" || g === "fine") terrainGrid = g;
+    else warnings.push(`terrainGrid=${gridRaw}: this track may need a newer build (read as classic)`);
   }
   const map = txvValue(lines, "terrainHeightMap");
   if (map !== null && !/\.(png|raw)$/i.test(map)) throw new RangeError(`TXV: terrainHeightMap=${map}; it must name a .PNG or a .RAW`);

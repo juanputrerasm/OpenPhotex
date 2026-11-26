@@ -88,6 +88,9 @@ Heightfields (8-bit, and CPR's 10.6 fixed point) and ground boxes (`.RA0`, `.RA1
 | `POWERBIG.200`/`.400`/`.480` | MTM2 | Cockpit layout per screen height | `openphotex read COCKPIT.POD POWERBIG.480` |
 | `.WTR`, `.VEG`, `.TXV`, `.SRF`, `.CPT` | MTM2 (Community Patch 4) | Lakes (with the `.WTR` header's edge-rule flag of Traxx 1.7.3), vegetation, the track's version and terrain keys, a track's own ambience (sky gradient and picture, haze, light tint: track format version 6, 9.6, `readTxvAmbience`), surface meshes, 3D cockpits ([docs/LEVELS.md](docs/LEVELS.md)) | `openphotex read fog_test.pod WORLD/FOGTEST.WTR` |
 | `.WFL` | MTM2 (CP4 beta 0.53) | Waterfalls: crests, source lake or spring height, flow speed, mist, sound, texture and the rough-water speed (byte 130, Traxx 1.7.3); `writeWfl` writes them, `buildFallMeshes` builds the game's sheets as beta 0.53 hotfix 3 does | `openphotex read fog_test.pod WORLD/FOGTEST.WFL` |
+| `.CPX` | MTM2 (Traxx 1.8.2 race rules) | The race-rules sidecar `WORLD\<stem>.CPX` ("MCPX"): mode and laps, the checkpoint map (slot, role, split, lane, ground line and the position and heading fingerprint), walls and their points, lead-in courses; `readCpx` reports defects with stable codes, `writeCpx` lays the file out as Traxx does ([docs/LEVELS.md](docs/LEVELS.md)) | `openphotex read STRAIGHTDRAG.CPX --json` |
+| `.trn`, `.trs` (`MTM2 Series 1.0`) | MTM2 (CP4 2.0.52.4) | Tournament presets and their progress: name, format, scoring, AI Speed, field, up to 128 rounds with their weather, entrants and results; `parseSeries` and `writeSeries` | library only |
+| `MTM2GHOST 1` | MTM2 (CP4 2.0.52.4) | Time Attack ghosts: 29 columns at 25 Hz and the lap's checkpoint splits, validated as CP4 validates them; `parseGhost` and `writeGhost` | library only |
 
 Details: [docs/MTM2_FILES.md](docs/MTM2_FILES.md). The game's own simulation rules are in the library as `mtm2Sim` ([docs/SIM_MTM2.md](docs/SIM_MTM2.md)).
 

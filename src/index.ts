@@ -149,10 +149,14 @@ export {
   writeMtm2Sit, writeMtm2Lvl, writeTexList, writeTty, writeEmptyList, emptyGroundBoxGrids, buildMtm2Lte, writeMtm2Trk,
   sitTruckLines, replaceSitVehicles, mtm2SitFromParsed,
 } from "./mtm/write.ts";
-export { MTM2_SAVED_GAME_HEADER, parseMtm2SavedGame, writeMtm2SavedGame } from "./mtm/saved-game.ts";
+export { MTM2_SAVED_GAME_HEADER, MTM2_SAVED_GAME_SI3, MTM2_SAVED_GAME_CPX, parseMtm2SavedGame, writeMtm2SavedGame } from "./mtm/saved-game.ts";
+export { GHOST_MAGIC, GHOST_COLUMNS, GHOST_RATE_HZ, GHOST_MAX_SAMPLES, GHOST_MAX_SPLITS, parseGhost, writeGhost } from "./mtm/ghost.ts";
+export type { Ghost } from "./mtm/ghost.ts";
+export { SERIES_MAGIC, SERIES_MAX_ROUNDS, SERIES_MAX_ENTRANTS, SERIES_MAX_FILES, parseSeries, writeSeries } from "./mtm/series.ts";
+export type { Series, SeriesRound, SeriesEntrant, SeriesResult } from "./mtm/series.ts";
 export type { Mtm2SavedGame, Mtm2SavedTruck } from "./mtm/saved-game.ts";
 export {
-  parseTxv, txvValue, writeTxv, readTxvInfo, setTxvValues, readTxvV6, txvUsesV6Keys, readTxvAmbience, TXV_AMBIENCE_KEYS,
+  parseTxv, parseTxvAsEngine, TXV_MAX_LINE, TXV_MAX_BYTES, txvValue, writeTxv, readTxvInfo, setTxvValues, readTxvV6, txvUsesV6Keys, readTxvAmbience, TXV_AMBIENCE_KEYS,
   TXV_V6_KEYS, TXV_V6_ONLY_KEYS, TXV_FORMAT_VERSION_V6, MTM2_WORLD_CELLS, MTM2_HEIGHT_STEPS,
 } from "./mtm/txv.ts";
 export type { TxvLine, TxvInfo, TxvV6, TxvAmbience } from "./mtm/txv.ts";
@@ -162,12 +166,20 @@ export {
   MTM2_H16_PER_FT, MTM2_RAW_LENGTH_8BIT, MTM2_RAW_LENGTH_16BIT, MTM2_RAW_LENGTH_FINE, MTM2_FINE_CELL_FT,
 } from "./mtm/heights.ts";
 export type { Mtm2Heights, Mtm2TerrainMode, Mtm2V6Heights } from "./mtm/heights.ts";
-export { isWtr, parseWtr, writeWtr, wtrLakeAt, wtrHeightRange, WTR_HEIGHT_FT, WTR_FLAG_REFLECTIVE, WTR_HEADER_EDGE_RULE, WTR_TILES } from "./mtm/wtr.ts";
-export type { Wtr, WtrLake, WtrWriteLake } from "./mtm/wtr.ts";
+export { isWtr, parseWtr, writeWtr, wtrLakeAt, wtrHeightRange, wtrV1HeightOk, WTR_HEIGHT_FT, WTR_FLAG_REFLECTIVE, WTR_HEADER_EDGE_RULE, WTR_TILES } from "./mtm/wtr.ts";
+export type { Wtr, WtrLake, WtrWriteLake, V6HeightWindow } from "./mtm/wtr.ts";
 export { isWfl, parseWfl, writeWfl, wflPointsFt, wflFallFitsV1, WFL_MAX_FALLS, WFL_MAX_POINTS, WFL_POINT_FT, WFL_SPEED_FT, WFL_HEIGHT_FT, WFL_FLAG_FREEZE, WFL_FLAG_SPLASH, WFL_FLAG_SOUND, WFL_ROUGH_DEFAULT, WFL_ROUGH_OFF, WFL_ROUGH_DEFAULT_FT } from "./mtm/wfl.ts";
 export type { Wfl, WflFall, WflWriteFall } from "./mtm/wfl.ts";
 export {
-  buildFallMeshes, checkFallRecords, validateFall, fallHeightRange, fallDebugColumns, fallGround, fallTerrainHeight, fallWater, fallMist, fallMists, fallMistSlotFree,
+  isCpx, readCpx, writeCpx, CPX_MAX_BOXES, CPX_MAX_WALLS, CPX_MAX_POINTS, CPX_MAX_COURSES, CPX_UNITS_PER_FT, CPX_PSI_UNITS,
+  CPX_MODE_DRAG, CPX_MODE_PARALLEL, CPX_MODE_RACE, CPX_ROLE_PRESTAGE, CPX_ROLE_STAGE, CPX_ROLE_LAUNCH, CPX_ROLE_FINISH, CPX_ROLE_GATE,
+  CPX_SPLIT_NONE, CPX_SPLIT_ANY, CPX_SPLIT_LANE, CPX_WALL_CLOSED, CPX_WALL_NOLINE, CPX_COURSE_FIRST_PASS,
+} from "./mtm/cpx.ts";
+export type {
+  Cpx, CpxRule, CpxBox, CpxWall, CpxWriteWall, CpxWallPoint, CpxCourse, CpxWriteCourse, CpxChunkEntry, CpxDefect, CpxErrorCode, CpxWriteInput,
+} from "./mtm/cpx.ts";
+export {
+  buildFallMeshes, checkFallRecords, validateFall, fallHeightRange, fallHeightFits, fallDebugColumns, fallGround, fallTerrainHeight, fallWater, fallMist, fallMists, fallMistSlotFree,
   fallSound, fallSoundGain, fallLook, fallRippleFrame, fallTextureName, readFallFile, FALL_FILE_STATUS_TEXT,
   FALL_SPACINGS_FT, FALL_MAX_COLUMNS, FALL_VERTEX_FLOATS, FALL_MAX_FALL_VERTICES, FALL_MAX_TRACK_VERTICES, FALL_MAX_TRACK_INDICES,
   FALL_MAX_BUILT, FALL_MAX_ROWS, FALL_WALK, FALL_VERTEX, FALL_VERTEX_UNITS_PER_FT, FALL_END_WATER, FALL_END_REST, FALL_END_LIMIT,
@@ -246,8 +258,8 @@ export { SmkError, openSmk, smkInfo } from "./video/smk.ts";
 export type { SmkAudioTrack, SmkFrame, SmkInfo } from "./video/smk.ts";
 export { parseTrn, writeTrn, TRN_MAX_EVENTS, TRN_MAX_LAPS } from "./mtm/trn.ts";
 export type { MtmTrn, MtmTrnEvent } from "./mtm/trn.ts";
-export { parseMtmReplay, writeMtmReplay, REPLAY_RING_RECORDS, REPLAY_FRAME_TICKS, REPLAY_TICKS_PER_SECOND, REPLAY_SAMPLES_HEADING, REPLAY_SAMPLES_VERSION, REPLAY_CRUSH_HEADING, REPLAY_CRUSH_VERSION } from "./mtm/replay.ts";
-export type { MtmReplay, MtmReplayCrush, MtmReplayRecord, MtmReplaySample, MtmReplayVehicle } from "./mtm/replay.ts";
+export { parseMtmReplay, writeMtmReplay, REPLAY_RING_RECORDS, REPLAY_FRAME_TICKS, REPLAY_TICKS_PER_SECOND, REPLAY_SAMPLES_HEADING, REPLAY_SAMPLES_VERSION, REPLAY_CRUSH_HEADING, REPLAY_CRUSH_VERSION, REPLAY_PENALTIES_HEADING, REPLAY_PENALTIES_MAX, replayPenaltiesAt } from "./mtm/replay.ts";
+export type { MtmReplayPenalty, MtmReplay, MtmReplayCrush, MtmReplayRecord, MtmReplaySample, MtmReplayVehicle } from "./mtm/replay.ts";
 export { MOD_MIX_GAIN, modChannels, parseMod, renderMod } from "./audio/mod.ts";
 export type { ModSample, ModSong, RenderedMod } from "./audio/mod.ts";
 export { audioSampleRate, detectAudioFormat } from "./audio/probe.ts";
@@ -265,7 +277,7 @@ export { PodFormatError } from "./errors.ts";
 export type { PodErrorCode } from "./errors.ts";
 
 /** The library version, as published in package.json. */
-export const VERSION = "1.7.4";
+export const VERSION = "1.7.5";
 export { parseMtmPlayerPro, writeMtmPlayerPro, newMtmDriver, PLAYER_PRO_VERSION } from "./mtm/player-pro.ts";
 export type { MtmDriver, MtmPlayerPro } from "./mtm/player-pro.ts";
 export { parseMtmHighScores, writeMtmHighScores, decipherHighScores, encipherHighScores, HIGH_SCORES_FILE } from "./mtm/high-scores.ts";

@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MRGL, writeBin } from "../src/index.ts";
@@ -103,4 +103,19 @@ test("read: Fly! quadrant files in an EPD", () => {
   const refused = run("read", loose, "--json");
   assert.equal(JSON.parse(refused.stderr).error.code, "UNSUPPORTED_FORMAT");
   assert.match(JSON.parse(refused.stderr).error.message, /needs its quadrant's .TYP/);
+});
+
+test("read: a Traxx race-rules .CPX in a pod reads through readCpx", () => {
+  const cpx = new Uint8Array(readFileSync(new URL("./fixtures/cpx/STRAIGHTDRAG.CPX", import.meta.url)));
+  const pod = join(dir, "DRAG.POD");
+  writeFileSync(pod, buildPod1([{ name: "WORLD\\STRAIGHTDRAG.CPX", data: cpx }]));
+  const r = run("read", pod, "WORLD\\STRAIGHTDRAG.CPX", "--json");
+  assert.equal(r.status, 0, r.stderr);
+  const doc = JSON.parse(r.stdout);
+  assert.equal(doc.format, "mtm2-cpx");
+  assert.equal(doc.reader, "readCpx");
+  assert.deepEqual(doc.data.rule, { mode: 1, laps: 1, timeoutMs: 0, penaltyMs: 5000, rearmMs: 1000 });
+  assert.equal(doc.data.boxes.length, 4);
+  assert.equal(doc.data.points.length, 196);
+  assert.deepEqual(doc.data.errors, []);
 });

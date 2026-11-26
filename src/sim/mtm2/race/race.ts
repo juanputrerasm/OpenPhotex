@@ -15,7 +15,7 @@ import { autopilotGain, type Mtm2TruckState } from "../truck/state.ts";
 import type { Mtm2Ground } from "../world/ground.ts";
 import { isArc, nextSegmentIndex, orientedCourse, type CourseSegment } from "../world/course.ts";
 import type { Mtm2Checkpoint } from "../world/checkpoints.ts";
-import { createSummit, summitTick, type Summit } from "./summit.ts";
+import { createSummit, summitTick, SUMMIT_TICKS_PER_SECOND, type Summit } from "./summit.ts";
 
 type V3 = [number, number, number];
 const toWorld = (m: ArrayLike<number>, x: number, y: number, z: number): V3 =>
@@ -53,11 +53,36 @@ export interface RaceTruck {
   /** Progress in the current segment, 0..1 (+0x8c8), and the place (+0x8f8). */
   progress: number;
   place: number;
+  /** A .CPX race's lane (1 or 2) for per-lane checkpoint copies; 0 or absent: none. */
+  lane?: number;
+  /** A miss against a copy of a split slot, held while the truck is still near any copy (CPX rule). */
+  missHeld?: boolean;
+  /**
+   * A network truck whose passes its own machine counts and reports (Community Patch 4's rule): its gates are still
+   * tested here for the pass or miss state, but a pass is not counted.
+   */
+  passesFromOwner?: boolean;
+}
+
+/** One box of a split checkpoint slot: its gate and detector, its heading, and its lane (per-lane copies). */
+export interface RaceCheckpointCopy { gate: SimBox; detector: SimBox; psi: number; lane: number }
+
+export interface RaceCheckpoint {
+  gate: SimBox;
+  detector: SimBox;
+  psi: number;
+  /**
+   * Community Patch 4 2.0.52.4's split checkpoints (.CPX, OpenMTM2 docs/CP4_ENGINE_UPDATES.md 8.2): 1 "any copy", the
+   * first copy crossed credits the slot; 2 "per lane", a truck is tested against its own lane's copy only. `copies`
+   * then lists every box of the slot (the first is `gate`/`detector`). Absent: one box.
+   */
+  split?: 0 | 1 | 2;
+  copies?: RaceCheckpointCopy[];
 }
 
 export interface Race {
   trucks: RaceTruck[];
-  checkpoints: { gate: SimBox; detector: SimBox; psi: number }[];
+  checkpoints: RaceCheckpoint[];
   course: readonly CourseSegment[];
   laps: number;
   /** The race clock (0x6f61d8) and the moment of the start (raceStartTime). */
@@ -74,6 +99,8 @@ export interface Race {
    * speed through it but 0. MTM2 and Evo 1 count it only forwards. Set by the caller from the physics rules.
    */
   twoWay?: boolean;
+  /** Every truck runs all its laps and the caller ends the race (a .CPX Parallel race); else the first home ends it. */
+  allFinish?: boolean;
 }
 
 /** The checkpoints as boxes: gate and detector (§6.2), with the checkpoint's heading. */
@@ -85,6 +112,24 @@ export function raceCheckpoints(cps: readonly Mtm2Checkpoint[]): Race["checkpoin
   }));
 }
 
+/**
+ * The checkpoints of a .CPX race (CP4 2.0.52.4): `cps` the situation's checkpoint boxes in order, `map[i]` box i's
+ * `{ slot, split, lane }`. One checkpoint a slot, in slot order; a slot of several boxes holds them as `copies`.
+ */
+export function raceSlotCheckpoints(cps: readonly Mtm2Checkpoint[], map: readonly { slot: number; split: number; lane: number }[]): Race["checkpoints"] {
+  const boxes = raceCheckpoints(cps);
+  const slots: RaceCheckpoint[] = [];
+  boxes.forEach((b, i) => {
+    const m = map[i];
+    if (!m) return;
+    const copy: RaceCheckpointCopy = { ...b, lane: m.lane };
+    const slot = slots[m.slot];
+    if (!slot) slots[m.slot] = { ...b, ...(m.split ? { split: m.split as 1 | 2, copies: [copy] } : {}) };
+    else slot.copies?.push(copy);
+  });
+  return slots.filter(Boolean);
+}
+
 /** A box no truck is ever inside: the zone or summit of a Rumble whose level has too few checkpoints. */
 const NO_BOX = (): SimBox => createBox([0, -1e9, 0], [0, 0, 0]);
 
@@ -92,6 +137,7 @@ export function createRace(
   trucks: readonly { s: Mtm2TruckState; p: Mtm2TruckParams; player?: boolean }[],
   checkpoints: Race["checkpoints"], course: readonly CourseSegment[], laps: number, difficulty: number,
   mode: "circuit" | "summit" = "circuit",
+  { tickClock = false, callsPerTick = 1 }: { tickClock?: boolean; callsPerTick?: number } = {},
 ): Race {
   return {
     trucks: trucks.map((t, i) => ({
@@ -103,7 +149,7 @@ export function createRace(
     // checkpoints (§6.3), so a Rumble always scores: a level with one box has a zone and no summit, and one with none
     // neither (an empty box holds nothing).
     summit: mode === "summit"
-      ? createSummit(trucks.length, checkpoints[0]?.gate ?? NO_BOX(), checkpoints[1]?.gate ?? NO_BOX())
+      ? createSummit(trucks.length, checkpoints[0]?.gate ?? NO_BOX(), checkpoints[1]?.gate ?? NO_BOX(), { ticks: tickClock, callsPerTick })
       : null,
     roundSeconds: mode === "summit" ? laps * 60 : 0,
   };
@@ -159,6 +205,7 @@ function speedThrough(s: Mtm2TruckState, box: SimBox, P: V3): number {
 export function testCheckpoint(race: Race, t: RaceTruck, dt: number, recover?: { ground: Mtm2Ground; rc: RecoveryContext }): number {
   const cp = race.checkpoints[t.checkpoint];
   if (!cp || t.finished) return 0;
+  if (cp.copies && cp.split) return testSplitCheckpoint(race, t, cp, dt, recover);
   const s = t.s, det = cp.detector;
   const d = Math.hypot(s.pos[0] - det.pos[0], s.pos[1] - det.pos[1], s.pos[2] - det.pos[2]);
   if (!(d < (det.radius + truckRadius(t.p)) * PRETEST)) return 0;
@@ -168,10 +215,46 @@ export function testCheckpoint(race: Race, t: RaceTruck, dt: number, recover?: {
   const vz = speedThrough(s, det, hit.point);
   if (twoWay ? vz === 0 : !(vz > 0)) return 0;
   const result = backFaceCrossing(s, t.p, cp.gate, dt, twoWay) ? 2 : 3;
-  if (result === 2) pass(race, t, hit.depth, Math.abs(vz));
+  if (result === 2 && !t.passesFromOwner) pass(race, t, hit.depth, Math.abs(vz));
   else if (t.state !== 3 && !t.player && recover) missedCheckpoint(race, t, cp, recover);
   t.state = result;
   return result;
+}
+
+/**
+ * A split slot (CPX): per lane, the truck's own lane's copy is the checkpoint; any copy, each copy is tested and the
+ * first crossed credits the slot. A miss is held while the truck is near any copy, and reported once it is near none.
+ */
+function testSplitCheckpoint(race: Race, t: RaceTruck, cp: RaceCheckpoint, dt: number, recover?: { ground: Mtm2Ground; rc: RecoveryContext }): number {
+  const copies = cp.split === 2 ? cp.copies!.filter((c) => c.lane === (t.lane ?? 0)) : cp.copies!;
+  const s = t.s, twoWay = !!race.twoWay;
+  let near = false, missed = false;
+  for (const c of copies) {
+    const det = c.detector;
+    const d = Math.hypot(s.pos[0] - det.pos[0], s.pos[1] - det.pos[1], s.pos[2] - det.pos[2]);
+    if (!(d < (det.radius + truckRadius(t.p)) * PRETEST)) continue;
+    near = true;
+    const hit = backFaceCrossing(s, t.p, det, dt, twoWay);
+    if (!hit) continue;
+    const vz = speedThrough(s, det, hit.point);
+    if (twoWay ? vz === 0 : !(vz > 0)) continue;
+    if (backFaceCrossing(s, t.p, c.gate, dt, twoWay)) {
+      t.missHeld = false;
+      if (!t.passesFromOwner) pass(race, t, hit.depth, Math.abs(vz));
+      t.state = 2;
+      return 2;
+    }
+    missed = true;
+  }
+  if (missed) t.missHeld = true;
+  if (t.missHeld && !near) {
+    t.missHeld = false;
+    const first = copies[0];
+    if (first && t.state !== 3 && !t.player && recover) missedCheckpoint(race, t, { gate: first.gate, detector: first.detector, psi: first.psi }, recover);
+    t.state = 3;
+    return 3;
+  }
+  return 0;
 }
 
 function pass(race: Race, t: RaceTruck, depth: number, vz: number): void {
@@ -195,6 +278,11 @@ function pass(race: Race, t: RaceTruck, depth: number, vz: number): void {
 
 /** After a lap closes (`0x52ee50`): the first to complete the laps ends the race (§14.24). */
 function finishLap(race: Race, t: RaceTruck): void {
+  // A Parallel race (CP4 2.0.52.4): every truck runs its laps; the caller ends the race.
+  if (race.allFinish) {
+    if (t.laps >= race.laps) t.finished = true;
+    return;
+  }
   if (!race.over && t.laps >= race.laps) {
     race.over = true;
     for (const o of race.trucks) o.finishLap = Math.min(o.laps + 1, race.laps);
@@ -336,7 +424,10 @@ function summitRound(race: Race, dt: number): void {
     });
     a.place = place;
   });
-  if (race.clock + dt - race.startTime >= race.roundSeconds) {
+  const over = summit.ticks
+    ? summit.elapsedTicks >= race.roundSeconds * SUMMIT_TICKS_PER_SECOND
+    : race.clock + dt - race.startTime >= race.roundSeconds;
+  if (over) {
     race.over = true;
     for (const t of race.trucks) t.finished = true;
   }

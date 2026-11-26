@@ -127,11 +127,27 @@ const worldFtOf = (cells: number | undefined) => 32 * (cells ?? 256);
  * range, as a version 2 lake's (track format version 6, sections 9.1 and 9.3), from the track's step and base
  * (128 and 0 without a terrainHeightMap).
  */
-export function fallHeightRange(major: number, terrain: { step?: number; base?: number } = {}): { min: number; max: number } {
-  if (major < 2) return { min: 1, max: 4096 };
-  const step = terrain.step ?? 128, base = terrain.base ?? 0;
-  return { min: 2 * base + 1, max: 2 * (base + 65536 / step) };
+export interface FallHeightRange {
+  min: number;
+  max: number;
+  /** A second window a height may lie in instead: a 256-cell .SI3's own range for its version 1 falls. */
+  alt?: { min: number; max: number };
 }
+
+/*
+  Community Patch 4 2.0.52.4 (2026-11-22): the window follows the track's kind, not the file's version. On a
+  .SIT/.SI2 a version 1 fall is 1..4096; on a 256-cell .SI3 (`si3`) a version 1 fall is 1..4096 or the track's own
+  window 2 * base + 1 .. 2 * (base + 65536 / step); a 512-cell .SI3's version 2 falls take the track's window only.
+*/
+export function fallHeightRange(major: number, terrain: { step?: number; base?: number; si3?: boolean } = {}): FallHeightRange {
+  const step = terrain.step ?? 128, base = terrain.base ?? 0;
+  const track = { min: 2 * base + 1, max: 2 * (base + 65536 / step) };
+  if (major < 2) return terrain.si3 ? { min: 1, max: 4096, alt: track } : { min: 1, max: 4096 };
+  return track;
+}
+
+/** Whether a height fits a FallHeightRange. */
+export const fallHeightFits = (h: number, r: FallHeightRange) => (h >= r.min && h <= r.max) || (!!r.alt && h >= r.alt.min && h <= r.alt.max);
 
 /**
  * The engine's ground for the walk (12.2.3): terrain only, the integer triangle rule. Classic (8 or 16-bit) on the
@@ -352,8 +368,9 @@ export interface FallRecordCheck {
  * Version 2 (track format version 6): coordinates below 16 W for a world of `cells`, heights in `heightRange`
  * (`fallHeightRange`).
  */
-export function checkFallRecords(falls: readonly WflFall[], opts: { cells?: number; heightRange?: { min: number; max: number } } = {}): FallRecordCheck {
-  const limits = { coord: 16 * worldFtOf(opts.cells), ...(opts.heightRange ?? { min: 1, max: 4096 }) };
+export function checkFallRecords(falls: readonly WflFall[], opts: { cells?: number; heightRange?: FallHeightRange } = {}): FallRecordCheck {
+  const range: FallHeightRange = opts.heightRange ?? { min: 1, max: 4096 };
+  const limits = { coord: 16 * worldFtOf(opts.cells), range };
   const counters: FallRecordCounters = { badId: 0, dupId: 0, badPoints: 0, badCoord: 0, badSpeed: 0, badHeight: 0, badFlags: 0, badName: 0, over: 0 };
   const accepted: FallRecordCheck["accepted"] = [];
   const rejected: FallRecordCheck["rejected"] = [];
@@ -374,14 +391,14 @@ export function checkFallRecords(falls: readonly WflFall[], opts: { cells?: numb
   return { accepted, rejected, counters };
 }
 
-function recordError(f: WflFall, used: Uint8Array, nAccepted: number, limits: { coord: number; min: number; max: number }): FallRecordError | null {
+function recordError(f: WflFall, used: Uint8Array, nAccepted: number, limits: { coord: number; range: FallHeightRange }): FallRecordError | null {
   if (!Number.isInteger(f.id) || f.id < 1 || f.id > 255) return "badId";
   if (used[f.id]) return "dupId";
   used[f.id] = 1;
   if (f.points.length < 2 || f.points.length > 8) return "badPoints";
   for (const p of f.points) if (!(p.x >= 0 && p.x < limits.coord && p.z >= 0 && p.z < limits.coord)) return "badCoord";
   if (!(f.speed >= 16 && f.speed <= 1600)) return "badSpeed";
-  if (!(f.height >= limits.min && f.height <= limits.max)) return "badHeight";
+  if (!fallHeightFits(f.height, limits.range)) return "badHeight";
   if ((f.flags & 0xfff8) !== 0) return "badFlags";
   if (f.soundName.length > 15 || f.textureName.length > 15) return "badName";
   if (nAccepted >= FALL_MAX_BUILT) return "over";
@@ -771,7 +788,7 @@ export interface FallBuildOptions extends FallLakes {
   ground: FallGround;
   water: FallWater;
   /** The record check's height range (`fallHeightRange`); version 1's 1..4096 when absent. */
-  heightRange?: { min: number; max: number };
+  heightRange?: FallHeightRange;
   /** `[Graphics] wfDepthScale` and `waterfallBulk`, percent (16.2.1): 100 when absent, clamped to 1..1000. */
   wfDepthScale?: number;
   waterfallBulk?: number;
