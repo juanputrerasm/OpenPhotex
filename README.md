@@ -403,9 +403,10 @@ src/          core library: no DOM, no Node; compiled against the bare ES2022 li
   fly/        Fly! scenery, terrain quadrants, globe grid, structures
   nocturne/   Nocturne models, animation, cloth and scene files
 cli/          the openphotex command (Node only); imports the core as "openphotex"
+rust/         the Rust port (see below)
 test/         node:test suites; fixtures/ builds synthetic PODs byte by byte
 docs/         format documentation
-scripts/      vendor.mjs
+scripts/      vendor.mjs; rust-fixtures.mjs and rust-fixtures/, the Rust port's fixtures
 ```
 
 The tests use synthetic archives built in `test/fixtures/build.ts`, and no game data is committed. `test/stock.test.ts` also checks retail archives when they are present in `~/games/<game>/`, or in the folder named by `OPENPHOTEX_GAMES`, and skips itself otherwise.
@@ -419,6 +420,26 @@ When adding format knowledge:
 3. Record the evidence and any remaining uncertainty in `docs/`.
 
 Preserve behaviour that real archives depend on, and change it only with evidence.
+
+## Rust port
+
+`rust/` is a Cargo workspace with a Rust port of the library: `openphotex` (the formats) and `openphotex-sim` (the
+MTM2, Community Patch 4, 4x4 Evolution and CPR physics). OpenMetalCrush, the desktop port of OpenMTM2, is built on it.
+The TypeScript library stays canonical: a format change lands here first, then in Rust.
+
+The two are kept in step by fixtures. `scripts/rust-fixtures.mjs` runs the built TypeScript library and writes what it
+decodes as JSON, and the Rust tests compare against it: integers, text and bytes exactly, floats within a tolerance.
+Fixtures are not committed; the synthetic ones need no game data, the game ones are made from your own files.
+
+```sh
+npm run build
+node scripts/rust-fixtures.mjs            # synthetic cases
+node scripts/rust-fixtures.mjs --games    # plus every file under $OPENPHOTEX_GAMES (default ~/games)
+cd rust && cargo test --workspace
+```
+
+The crates do no IO and start no threads, so they also build for `wasm32-unknown-unknown`. `rust/README.md` lists
+each format group and how far its fixtures reach.
 
 ## License
 
