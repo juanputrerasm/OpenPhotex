@@ -1,0 +1,17 @@
+[package]
+name = "openphotex-sim"
+description = "Rust port of OpenPhotex's simulations (src/sim). Behaviour matches OpenMTM2 within tolerances."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+openphotex = { path = "../openphotex" }
+# Results derive Serialize: the conformance tests compare them with the TypeScript library's JSON.
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"
+sha2 = "0.10"

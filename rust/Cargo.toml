@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["crates/openphotex", "crates/openphotex-sim"]
+
+[workspace.package]
+# Follows the TypeScript library's version (package.json): the Rust port of OpenPhotex 1.7.5 is 1.7.5.
+version = "1.7.5"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/juanputrerasm/OpenPhotex"
+rust-version = "1.80"
+
+[profile.release]
+debug = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# The conformance tests decode every game file; unoptimized they take minutes.
+[profile.test]
+opt-level = 3

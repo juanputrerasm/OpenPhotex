@@ -1,0 +1,16 @@
+[package]
+name = "openphotex"
+description = "Rust port of OpenPhotex, the Terminal Reality game data formats library. The TypeScript library is canonical."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Every decoded type derives Serialize: the conformance tests compare it with the TypeScript library's JSON.
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"
+sha2 = "0.10"
