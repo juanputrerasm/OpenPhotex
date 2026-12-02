@@ -10,7 +10,7 @@
   hull points' rays start at the truck's reference point, the wheels' at the hub (`lastHub`).
 */
 import type { Mtm2TruckParams } from "../truck/params.ts";
-import type { Mtm2TruckState } from "../truck/state.ts";
+import { setContactVel, setSupportVel, type Mtm2TruckState } from "../truck/state.ts";
 import type { SimBox } from "./box.ts";
 import { truckRadius } from "../truck/recovery.ts";
 import { HULL_ORDER, WHEEL_ORDER, depthInside, faceNormal, nearestFace } from "./faces.ts";
@@ -68,7 +68,7 @@ export function collideTruckBox(s: Mtm2TruckState, p: Mtm2TruckParams, box: SimB
   const pair: Pair = { pushable, touch: { hit: null }, mEff: pushable ? box.mass : mt, box: null, truck: null };
   // Community Patch 4 tests a box with a usable shape by its triangles (sim/cp4/truck-tri.ts).
   const tri = triangleBox(box, rules);
-  if (tri) triHullPoints(s, box, pair, dt); else hullPoints(s, box, pair, dt);
+  if (tri) triHullPoints(s, box, pair, dt, rules); else hullPoints(s, box, pair, dt);
   // Wheels, tires 13 to 16 (FR, FL, RR, RL), sides -1, +1, -1, +1.
   for (let i = 0; i < 4; i++) {
     const side = i % 2 === 0 ? -1 : 1;
@@ -103,7 +103,7 @@ export function collideTruckImmovableBox(
   const touch: Touch = { hit: null };
   const tri = triangleBox(box, rules);
   const hull: Pair = { pushable: false, touch, mEff: truckMass(p), box: null, truck: null };
-  if (tri) triHullPoints(s, box, hull, dt); else hullPoints(s, box, hull, dt);
+  if (tri) triHullPoints(s, box, hull, dt, rules); else hullPoints(s, box, hull, dt);
   for (let i = 0; i < 4; i++) {
     const side = i % 2 === 0 ? -1 : 1;
     const pair: Pair = { pushable: false, touch, mEff: 0, box: null, truck: null };
@@ -146,6 +146,7 @@ function hullPoints(s: Mtm2TruckState, box: SimBox, pair: Pair, dt: number): voi
     if (depth > 0) touched(pair.touch, s, box, toWorld(bm, n[0], n[1], n[2]));
     if (!pair.pushable) {
       s.depths[j] = depth;
+      setContactVel(s, j, null);
       s.normals.set(toWorld(bm, n[0], n[1], n[2]), j * 3);
     } else if (depth > 0 && pushPoint(s, box, body, cur, n, depth, pair, dt)) {
       reference();
@@ -193,6 +194,7 @@ function wheelSuspension(s: Mtm2TruckState, p: Mtm2TruckParams, box: SimBox, i: 
     touched(touch, s, box, outWorld); // `0x4a5da0`
   }
   t.penetration = pen;
+  setSupportVel(s, i, null);
   t.lever = Math.hypot(r, px);
 }
 
@@ -235,6 +237,7 @@ function tireContactPoint(s: Mtm2TruckState, p: Mtm2TruckParams, box: SimBox, i:
     return;
   }
   s.depths[j] = depth;
+  setContactVel(s, j, null);
   s.normals.set(outWorld, j * 3);
   s.points.set(point, j * 3);
 }

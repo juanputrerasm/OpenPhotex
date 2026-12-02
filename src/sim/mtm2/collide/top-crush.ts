@@ -10,7 +10,7 @@ import { eulerToMatrix } from "../math.ts";
 import { truckWeight } from "../truck/dynamics.ts";
 import type { Mtm2TruckParams } from "../truck/params.ts";
 import { truckRadius } from "../truck/recovery.ts";
-import type { Mtm2TruckState } from "../truck/state.ts";
+import { setContactVel, setSupportVel, type Mtm2TruckState } from "../truck/state.ts";
 import type { ModelBounds } from "./box.ts";
 import { edgeAgainstTruck, type EdgeContext, type EdgeForces, type EdgeState } from "./edges.ts";
 
@@ -204,6 +204,7 @@ export function collideTruckTopCrush(car: SimTopCrush, s: Mtm2TruckState, p: Mtm
       if (!(depth > s.depths[j])) continue;
       if (face === TOP) depth = crush(car, cab, depth, s, ctx);
       s.depths[j] = depth;
+      setContactVel(s, j, null);
       s.normals.set(toWorld(M, OUT[face]), j * 3);
     }
   }
@@ -270,6 +271,7 @@ function wheelOnPart(
     t.onGround = true;
   }
   t.penetration = pen;
+  setSupportVel(s, i, null);
   t.lever = Math.hypot(r, A[0] + side * w / 2);
 }
 
@@ -301,6 +303,7 @@ function tirePointOnPart(
   if (!(depth > s.depths[j])) return;
   if (face === TOP) depth = crush(car, cab, depth, s, ctx);
   s.depths[j] = depth;
+  setContactVel(s, j, null);
   s.normals.set(scale(nw, -1), j * 3);
   s.points.set(Pt, j * 3);
 }

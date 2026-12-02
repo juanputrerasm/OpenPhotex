@@ -67,7 +67,10 @@ export interface Mtm2Rules {
   surfaceAtPoint?: boolean;
   /** A computer truck's grip factor times this, offline and outside drag races (10.4). */
   aiGrip?: number;
-  /** A computer truck's grip limit and its autopilot steering slew times these in drag races (10.4). */
+  /**
+   * A computer truck's grip limit and its autopilot steering slew times these in drag races, under CP4's classic drag
+   * AI only: online or on a version 6 world (StepContext `v6World`); 10.4.
+   */
   dragCpuGrip?: number;
   dragCpuSteerSlew?: number;
   /** With a computer truck on Professional on a Sonic track: tire_cf, straight_brake and curve_speed (10.4). */
@@ -124,6 +127,13 @@ export interface TriangleCollisionRules {
   /** Small props: recovery scaled by height (off in CP4) and capped at this share of the truck weight. */
   smallPropImpulse: boolean;
   smallPropMaxG: number;
+  /**
+   * Beta 0.54 hotfix 2's keyframed shapes (CP4_EXE_ANALYSIS.md 20): a contact on one carries the moving surface's
+   * velocity (kfSurfaceVel), and a probe that went into a closed part is pushed back out of the face it came in by
+   * (kfEntrySide). Only boxes whose shape is keyframed (sim/cp4/kf-shape.ts) are concerned.
+   */
+  kfSurfaceVel?: boolean;
+  kfEntrySide?: boolean;
 }
 export const MTM2_RULES: Mtm2Rules = Object.freeze({
   id: "mtm2", waterDragDensity: 0.15, deepWater: true, weatherGrip: true, crashDamage: true,

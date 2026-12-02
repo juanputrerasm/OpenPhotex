@@ -60,7 +60,7 @@ export interface Pair {
  * face with outward normal `n`, at `cur` (both box axes). Returns whether the box was pushed.
  */
 export function pushPoint(
-  s: Mtm2TruckState, box: SimBox, body: V3, cur: V3, n: V3, depth: number, pair: Pair, dt: number,
+  s: Mtm2TruckState, box: SimBox, body: V3, cur: V3, n: V3, depth: number, pair: Pair, dt: number, surface?: V3,
 ): boolean {
   const m = s.matrix, bm = box.matrix;
   const [p, q, r] = s.rates;
@@ -69,6 +69,8 @@ export function pushPoint(
   const vtb = toBody(bm, vw[0], vw[1], vw[2]);
   const [pb, qb, rb] = box.rates;
   const vb = [box.bvel[0] + (rb * cur[2] - pb * cur[1]), box.bvel[1] + (pb * cur[0] - qb * cur[2]), box.bvel[2] + (qb * cur[1] - rb * cur[0])];
+  // Community Patch 4 beta 0.54 hotfix 2: a keyframed prop's own surface moves too (box axes; CP4_EXE_ANALYSIS.md 20.5).
+  if (surface) for (let k = 0; k < 3; k++) vb[k] += surface[k];
   const closing = -(n[0] * (vtb[0] - vb[0]) + n[1] * (vtb[1] - vb[1]) + n[2] * (vtb[2] - vb[2]));
   if (!(closing >= 0)) return false;
   const F = (closing / dt) * pair.mEff;
@@ -106,4 +108,3 @@ export function lastHub(s: Mtm2TruckState, i: number): V3 {
   const w = toWorld(s.prevMatrix, h[0], h[1], h[2]);
   return [s.prevPos[0] + w[0], s.prevPos[1] + w[1], s.prevPos[2] + w[2]];
 }
-

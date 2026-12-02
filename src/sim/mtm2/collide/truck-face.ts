@@ -12,7 +12,7 @@
   face mostly up in the truck's frame).
 */
 import type { Mtm2TruckParams } from "../truck/params.ts";
-import type { Mtm2TruckState } from "../truck/state.ts";
+import { setContactVel, type Mtm2TruckState } from "../truck/state.ts";
 import { truckRadius } from "../truck/recovery.ts";
 
 type V3 = [number, number, number];
@@ -105,6 +105,7 @@ export function collideTruckFace(s: Mtm2TruckState, p: Mtm2TruckParams, f: SimFa
     const depth = depthBehind(f, at(pm, s.prevPos, x, y, z), at(m, s.pos, x, y, z));
     if (!(depth > s.depths[j])) continue;
     s.depths[j] = depth;
+    setContactVel(s, j, null);
     s.normals.set(n, j * 3);
   }
   // Tire contact points 13 to 16: the point of each tire toward the face, as for a box's side (truck-box.ts).
@@ -121,6 +122,7 @@ export function collideTruckFace(s: Mtm2TruckState, p: Mtm2TruckParams, f: SimFa
     const j = 12 + i;
     if (!(depth > s.depths[j])) continue;
     s.depths[j] = depth;
+    setContactVel(s, j, null);
     s.normals.set(n, j * 3);
     s.points.set(point, j * 3);
   }

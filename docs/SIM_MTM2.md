@@ -51,6 +51,7 @@ plain arrays and objects, so a state can be posted between workers or saved as i
 | `collide/truck-pair.ts` | what the truck-box pair tests share: the contact record, the pushable force law, last step's hubs |
 | `../cp4/rules.ts` | Community Patch 4's rules (`CP4_RULES`, `CP4_CLASSIC_RULES`, `cp4Substeps`) |
 | `../cp4/coll-shape.ts` | CP4's collision shapes: k-DOP hull test, grid, ray, tire-cylinder and point queries |
+| `../cp4/kf-shape.ts` | CP4's keyframed shapes (beta 0.54 hotfix 2): an animated model's triangles posed on the race clock, surface velocity, swept and inside tests, entry side |
 | `../cp4/truck-tri.ts` | CP4's truck against a box's triangles: hull points, the nine-spoke support, cylinder and hold, walls, phantom corners |
 | `../cp4/surface-mesh.ts` | CP4's .SRF grip: the typed model face under a tire (`withSurfaceMeshes`, `Mtm2Ground.tireSurface`) |
 | `../cp4/falls.ts` | CP4's waterfall build from a .WFL as beta 0.53 hotfix 3 does it: validation, the walk, the mesh, landing streams, mist, sound, looks (never read by the step) |
@@ -137,12 +138,13 @@ Every field is optional on `Mtm2Rules`; absent is MTM2's behaviour, so MTM2 and 
 | `restNeedsContacts` | 3 | the rest freeze needs that many ground contacts, wheels down plus `contactCount` |
 | `surfaceAtPoint` | yes | the tire's surface is asked at its bottom, and the ground's lake test uses the queried height |
 | `aiGrip` | 1.3 | a computer truck's `mu` times this, offline (`StepContext.online` false) and outside drag races |
-| `dragCpuGrip`, `dragCpuSteerSlew` | 1.5, 1.5 | in a drag race (`StepContext.dragMode`, `AutopilotContext.dragMode`): a computer truck's grip limit, and its autopilot's steering slew |
+| `dragCpuGrip`, `dragCpuSteerSlew` | 1.5, 1.5 | in a drag race (`StepContext.dragMode`, `AutopilotContext.dragMode`) under CP4's classic drag AI, which since beta 0.54 runs only online or on a version 6 world (`StepContext.online`, `StepContext.v6World`): a computer truck's grip limit, and its autopilot's steering slew |
 | `sonicTireCf`, `sonicStraightBrake`, `sonicCurveSpeed` | 3, 0.45, 1.25 | the Sonic values of the grip constant (step and autopilot), the straight's brake factor and the curve speed factor |
 | `impulseCap` | yes | the hull solver's recovery capped at the force that stops the closing speed, `m max(0, -n.v) / dt` |
 | `bottomPropShare`, `smallPropRatio` | 0.4, 2 | bottoming cancels 0.4 of its usual share on a prop shorter than 2 tire radii |
 | `offCentreCollision` | yes | for the host: a box model whose vertical centre is further from its origin than its height gets its box moved onto it |
 | `collisionMode`, `triangles` | 1, `CP4_TRIANGLES` | boxes with a usable `SimBox.shape` collide by their triangles |
+| `kfSurfaceVel`, `kfEntrySide` | yes, yes | on a box with a keyframed shape: the moving surface's velocity is taken off the truck's in the impulse cap, recovery, friction, bottoming, wall damping and pushed props; a probe inside a closed moving part is pushed out by the face it entered through |
 
 **Triangle collision.** A level box (not a ground box, `type` not -1) whose `shape` passes `shapeUsable` (k-DOP volume of
 at least 1e-4 ft^3, more than 3 hull vertices, a grid within CP4's limits) is tested by `sim/cp4/truck-tri.ts` in place
@@ -155,6 +157,13 @@ against box casts the mover's corners at the base's triangles (`boxOnTri`). The 
 MTM2's: the deepest support wins at the tire, then the post-step and the hull solver. `collideTruckBox`,
 `collideTruckImmovableBox` and `collideBoxes` take the rules as an optional last argument; without it every box is
 a box. A tire's `supportSource` (1 terrain, 2 box or ramp, 3 triangle prop) and `propHeight` record what holds it up.
+
+**Keyframed shapes** (beta 0.54 hotfix 2, OpenMTM2 `docs/CP4_EXE_ANALYSIS.md` 20). An animated model's box gets
+`buildKeyframedShape(frames, frameTicks)`: the base model's triangles, at most 16 frames, one grid over every pose.
+The host advances a 16.16 race clock by 0xa3d each tick while the race runs and calls `poseKeyframedShape`; the pose
+is CP4's Catmull-Rom blend of four frames with integer weights. The queries then run on the current triangles and
+report the surface velocity (`keyframedPointVelocity`); `keyframedSweep`, `keyframedInside` and the trackers
+(`createKfTracker`, `updateKfTracker`, `keyframedPartEntry`) give the entry side.
 
 **Shapes.** `binCollisionSoup` fans a .BIN's faces in the game frame, as CP4 does. CP4 also reads eight facet opcodes
 `parseBin` strides over (7, 8, 21, 26, 27, 30, 33, 56); none occurs in the 2,277 models the BIN walk was checked on.

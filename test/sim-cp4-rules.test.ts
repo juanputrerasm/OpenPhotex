@@ -124,7 +124,13 @@ test("a computer truck grips 1.3 times harder offline, not online, and 1.5 times
   const dragBase = mu(S.MTM2_RULES, { ...rookie, dragMode: true });
   const drag = mu(C.CP4_RULES, { ...rookie, dragMode: true });
   assert.ok(Math.abs(drag.mu - dragBase.mu) < 1e-12, "no aiGrip in drag races");
-  assert.ok(Math.abs(drag.grip / dragBase.grip - 1.5) < 1e-9, `${drag.grip / dragBase.grip}`);
+  // Beta 0.54: an offline drag on a classic world runs the new drag AI, with the player's grip.
+  assert.ok(Math.abs(drag.grip - dragBase.grip) < 1e-12, `${drag.grip / dragBase.grip}`);
+  // The classic drag AI, online or on a version 6 world, still grips 1.5 times harder.
+  for (const extra of [{ online: true }, { v6World: true }]) {
+    const classic = mu(C.CP4_RULES, { ...rookie, dragMode: true, ...extra });
+    assert.ok(Math.abs(classic.grip / dragBase.grip - 1.5) < 1e-9, `${JSON.stringify(extra)} ${classic.grip / dragBase.grip}`);
+  }
 });
 
 test("Sonic: a computer truck on Professional grips at 3.0 instead of 2.0", () => {

@@ -11,7 +11,7 @@
 */
 import type { Mtm2TruckParams } from "../truck/params.ts";
 import { truckRadius } from "../truck/recovery.ts";
-import type { Mtm2TruckState, TireState } from "../truck/state.ts";
+import { setContactVel, setSupportVel, type Mtm2TruckState, type TireState } from "../truck/state.ts";
 
 type V3 = [number, number, number];
 const toWorld = (m: ArrayLike<number>, v: ArrayLike<number>): V3 =>
@@ -124,6 +124,7 @@ function edgeAsGround(E0: V3, E1: V3, s: Mtm2TruckState, p: Mtm2TruckParams, i: 
   if (!(pen > t.penetration)) return;
   const Pw = add(s.pos, toWorld(s.matrix, P));
   t.penetration = pen;
+  setSupportVel(s, i, null);
   t.onGround = true;
   const n = ctx.groundNormal(Pw[0], Pw[2]);
   t.normal[0] = n[0]; t.normal[1] = n[1]; t.normal[2] = n[2];
@@ -256,6 +257,7 @@ function edgeAgainstHull(E0: V3, E1: V3, o: EdgeObstacle, s: Mtm2TruckState, es:
     if (!(depth > s.depths[j])) return;
     s.contactPoints.set(C, j * 3);
     s.depths[j] = depth;
+    setContactVel(s, j, null);
     s.normals.set(n, j * 3);
   };
   if (u[1] !== 0) {

@@ -111,6 +111,14 @@ export interface Mtm2TruckState {
   splash: boolean;
   /** The autopilot's course state (§14.22, §14.23). */
   ap: AutopilotState;
+  /**
+   * Community Patch 4 beta 0.54 hotfix 2 (OpenMTM2 CP4_EXE_ANALYSIS.md 20.5): the velocity (world, ft/s) of the moving
+   * surface each contact point 1..16 and each tire's support stands on, three numbers each; absent or zero for every
+   * other surface. `collisionFrame` counts the physics steps for its entry trackers (20.6).
+   */
+  contactVel?: Float64Array;
+  supportVel?: Float64Array;
+  collisionFrame?: number;
 }
 
 export interface AutopilotState {
@@ -200,4 +208,20 @@ export function createTruckState(
   eulerToMatrix(0, 0, heading, state.matrix);
   state.prevMatrix.set(state.matrix);
   return state;
+}
+
+/**
+ * Community Patch 4 beta 0.54 hotfix 2 (OpenMTM2 CP4_EXE_ANALYSIS.md 20.5): the moving surface's velocity (world, ft/s)
+ * at contact point `j` (0..15), or at tire `i`'s support; null clears it. Set by a keyframed box's contacts, read by the
+ * contact solver, the bottoming and the push; every other contact leaves none.
+ */
+export function setContactVel(s: Mtm2TruckState, j: number, v: ArrayLike<number> | null): void {
+  if (!v && !s.contactVel) return;
+  const a = (s.contactVel ??= new Float64Array(48));
+  a[j * 3] = v ? v[0]! : 0; a[j * 3 + 1] = v ? v[1]! : 0; a[j * 3 + 2] = v ? v[2]! : 0;
+}
+export function setSupportVel(s: Mtm2TruckState, i: number, v: ArrayLike<number> | null): void {
+  if (!v && !s.supportVel) return;
+  const a = (s.supportVel ??= new Float64Array(12));
+  a[i * 3] = v ? v[0]! : 0; a[i * 3 + 1] = v ? v[1]! : 0; a[i * 3 + 2] = v ? v[2]! : 0;
 }
