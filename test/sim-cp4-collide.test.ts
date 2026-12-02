@@ -117,6 +117,19 @@ test("a truck parks on a triangle box as on the classic box of the same size", (
   assert.equal(classic.tires[0].supportSource, 2);
 });
 
+test("a tire on a registered surface box knows it (beta 0.54 hotfix 4's full support, 21)", () => {
+  const ride = (register: boolean) => {
+    const box = levelBox([1000, 105, 1000], [40, 10, 40]);
+    box.shape!.surfaceTypes = new Int16Array(12).fill(100);
+    const sc = scene(C.CP4_RULES, [1000, 122, 1000], [box]);
+    if (register) C.withSurfaceMeshes(sc.ground, [box]);
+    for (let i = 0; i < 400; i++) sc.step();
+    return sc.state.tires;
+  };
+  assert.ok(ride(true).every((t) => t.supportSource === 3 && t.supportSurface === true));
+  assert.ok(ride(false).every((t) => t.supportSource === 3 && t.supportSurface === false));
+});
+
 test("a ground box and a degenerate shape always collide as classic boxes", () => {
   const g = levelBox([0, 0, 0], [4, 4, 4]);
   assert.equal(C.triangleBox(g, C.CP4_RULES), true);
@@ -185,17 +198,21 @@ test("SRF grip: a typed deck's surface for the tires, the terrain where the deck
   assert.equal(ground.tireSurface!(500, 111, 500), 200);
 });
 
-test("SRF grip: CP4 counts the first 64 surface boxes; a host may lift the limit", () => {
+test("SRF grip: CP4 counts the first `limit` surface boxes (8,192 since beta 0.54 hotfix 4) and marks them; a host may lift it", () => {
+  assert.equal(C.MAX_SURFACE_BOXES, 8192);
   const decks = Array.from({ length: 65 }, (_, i) => {
     const deck = levelBox([200 + (i % 9) * 60, 110, 200 + Math.floor(i / 9) * 60], [20, 2, 20]);
     deck.shape!.surfaceTypes = new Int16Array(12).fill(800); // ice
     return deck;
   });
   const last = decks[64]!.pos;
-  const cp4 = C.withSurfaceMeshes(S.createTerrainGround(S.createTerrain(new Uint8Array(65536).fill(50)), null, 0, null, C.CP4_RULES), decks);
-  assert.equal(cp4.tireSurface!(last[0], 111, last[2]), 200);
-  const all = C.withSurfaceMeshes(S.createTerrainGround(S.createTerrain(new Uint8Array(65536).fill(50)), null, 0, null, C.CP4_RULES), decks, { limit: Infinity });
+  const capped = C.withSurfaceMeshes(S.createTerrainGround(S.createTerrain(new Uint8Array(65536).fill(50)), null, 0, null, C.CP4_RULES), decks, { limit: 64 });
+  assert.equal(capped.tireSurface!(last[0], 111, last[2]), 200);
+  assert.equal(decks[64]!.surfaceBox, undefined, "a box past the limit is not registered");
+  assert.equal(decks[63]!.surfaceBox, true);
+  const all = C.withSurfaceMeshes(S.createTerrainGround(S.createTerrain(new Uint8Array(65536).fill(50)), null, 0, null, C.CP4_RULES), decks);
   assert.equal(all.tireSurface!(last[0], 111, last[2]), 800);
+  assert.ok(decks.every((d) => d.surfaceBox === true));
 });
 
 test("early out: a model standing above its origin is met over its whole height, not only the box's (CP4 11.2)", () => {

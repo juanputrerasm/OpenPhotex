@@ -5,7 +5,9 @@
   The lookup casts a ray from 4 ft above the queried point 10 ft down into the surface boxes, keeps up to
   four hits on faces whose up component is at least 0.25 (untyped faces are skipped), and takes the hit
   nearest the queried height. The terrain wins when that hit is more than 1/4 ft below the terrain and
-  the terrain is nearer. The host chooses the boxes (CP4: at most 64 static boxes; section 5).
+  the terrain is nearer. The host chooses the boxes (CP4: static boxes, at most 64 until beta 0.54 hotfix 4 and
+  8,192 since; sections 5 and 21). The boxes registered are marked `surfaceBox`: a tire on one gets hotfix 4's full
+  support (21).
 */
 import type { Mtm2Ground } from "../mtm2/world/ground.ts";
 import type { SimBox } from "../mtm2/collide/box.ts";
@@ -13,8 +15,8 @@ import { rayQuery, shapeUsable, type V3 } from "./coll-shape.ts";
 
 /** Untyped faces (no .SRF entry matched): skipped by the lookup. */
 export const UNTYPED_SURFACE = -2;
-/** CP4 keeps at most this many surface boxes (5). */
-export const MAX_SURFACE_BOXES = 64;
+/** CP4 keeps at most this many surface boxes (64 until beta 0.54 hotfix 4, 8,192 since; sections 5 and 21). */
+export const MAX_SURFACE_BOXES = 8192;
 
 const toBody = (m: ArrayLike<number>, x: number, y: number, z: number): V3 =>
   [m[0]! * x + m[3]! * y + m[6]! * z, m[1]! * x + m[4]! * y + m[7]! * z, m[2]! * x + m[5]! * y + m[8]! * z];
@@ -51,11 +53,13 @@ export function surfaceMeshHit(boxes: readonly SimBox[], x: number, y: number, z
 }
 
 /**
- * Give the ground CP4's surface meshes for the tires' grip (in place; returns it). `limit`: how many of the
- * boxes count, in their order; CP4 takes the first 64 and ignores the rest. A host may pass more.
+ * Give the ground CP4's surface meshes for the tires' grip (in place; returns it), and mark the boxes registered
+ * `surfaceBox`. `limit`: how many of the boxes count, in their order; CP4 takes the first 8,192 (64 before beta 0.54
+ * hotfix 4) and ignores the rest. A host may pass more.
  */
 export function withSurfaceMeshes(ground: Mtm2Ground, boxes: readonly SimBox[], { limit = MAX_SURFACE_BOXES }: { limit?: number } = {}): Mtm2Ground {
   const list = boxes.filter((b) => shapeUsable(b.shape) && !!b.shape.surfaceTypes).slice(0, limit);
+  for (const b of list) b.surfaceBox = true;
   delete ground.tireSurface;
   if (!list.length) return ground;
   ground.tireSurface = (x: number, y: number, z: number): number => {

@@ -166,3 +166,65 @@ fn a_race_tick_with_autopilot_and_traffic_runs_laps() {
     places.sort();
     assert_eq!(places, [1, 2]);
 }
+
+#[test]
+fn cp4_hotfix4_surface_boxes_registered_and_full_support_on_them() {
+    use openphotex_sim::cp4::surface_mesh::{register_surface_boxes, MAX_SURFACE_BOXES};
+    assert_eq!(MAX_SURFACE_BOXES, 8192);
+    let rules = cp4_triangle_rules();
+    assert!(rules.triangles.as_ref().unwrap().mesh_full_support);
+    let ground = create_terrain_ground(flat_terrain(50), None, 0, None, &rules);
+    let c = ctx(&ground, true);
+    let p = params_with(&TRK_HULL);
+    // Registered decks within the limit; an untyped one never.
+    let mut boxes = vec![
+        prop([1000.0, 104.0, 1000.0], [40.0, 8.0, 40.0], 0.0, Some(vec![100; 12])),
+        prop([2000.0, 104.0, 1000.0], [40.0, 8.0, 40.0], 0.0, Some(vec![100; 12])),
+        prop([3000.0, 104.0, 1000.0], [40.0, 8.0, 40.0], 0.0, None),
+    ];
+    register_surface_boxes(&mut boxes, 1);
+    assert_eq!(boxes.iter().map(|b| b.surface_box).collect::<Vec<_>>(), vec![true, false, false]);
+    register_surface_boxes(&mut boxes, MAX_SURFACE_BOXES);
+    assert_eq!(boxes.iter().map(|b| b.surface_box).collect::<Vec<_>>(), vec![true, true, false]);
+    let ride = |deck: &mut SimBox| {
+        let mut s = create_truck_state(&[deck.pos[0], 118.0, deck.pos[2]], 0.0, gear::FIRST, Some(&p));
+        for _ in 0..300 {
+            step_truck(&mut s, &p, &c, DT);
+            collide_truck_box(&mut s, &p, deck, DT, Some(&rules));
+            post_step_truck(&mut s, &p, &ground, DT);
+        }
+        s
+    };
+    let on = ride(&mut boxes[0]);
+    assert!(on.tires.iter().all(|t| t.support_source == Some(3) && t.support_surface));
+    let off = ride(&mut boxes[2]);
+    assert!(off.tires.iter().all(|t| t.support_source == Some(3) && !t.support_surface));
+
+    // §14.6's normal term with n.y taken as 1: on a 60 degree face the difference is n (n . M (0, load (1 - n.y), 0)).
+    let n = [(std::f64::consts::PI / 3.0).sin(), 0.5, 0.0];
+    let forces = |surface: bool, source: i32| {
+        let mut s = on.clone();
+        for t in s.tires.iter_mut() {
+            t.normal = n;
+            t.support_source = Some(source);
+            t.support_surface = surface;
+        }
+        step_truck(&mut s, &p, &c, DT);
+        s.tires.map(|t| (t.force, t.load))
+    };
+    let plain = forces(false, 3);
+    let full = forces(true, 3);
+    let m = on.matrix;
+    for i in 0..4 {
+        let l = plain[i].1 * (1.0 - n[1]);
+        assert!(plain[i].1 > 0.0);
+        let lw = [m[1] * l, m[4] * l, m[7] * l];
+        let s1 = n[0] * lw[0] + n[1] * lw[1] + n[2] * lw[2];
+        let w = [n[0] * s1, n[1] * s1, n[2] * s1];
+        for k in 0..3 {
+            let expect = m[k] * w[0] + m[3 + k] * w[1] + m[6 + k] * w[2];
+            near(full[i].0[k] - plain[i].0[k], expect, 1e-6);
+        }
+    }
+    assert_eq!(forces(true, 2), plain);
+}

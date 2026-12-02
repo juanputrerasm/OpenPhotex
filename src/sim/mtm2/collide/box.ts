@@ -45,6 +45,11 @@ export interface SimBox {
    */
   shape?: CollShape | null;
   ground?: boolean;
+  /**
+   * Community Patch 4: the box is one of the level's surface boxes (a static model with a .SRF, CP4_EXE_ANALYSIS.md 5),
+   * as `withSurfaceMeshes` registers them. A tire on one gets beta 0.54 hotfix 4's full support (21).
+   */
+  surfaceBox?: boolean;
 }
 
 /** The corner order of the game's box setup (§14.15). */

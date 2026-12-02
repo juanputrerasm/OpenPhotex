@@ -167,3 +167,35 @@ test("at rest the truck is frozen only with three ground contacts", () => {
   // MTM2 would zero a velocity under 0.1 ft/s; CP4 keeps gravity's first step in the air.
   assert.ok(state.bvel[1] < 0, `${state.bvel[1]}`);
 });
+
+test("meshFullSupport: a tire on a surface model presses with its whole load along the face (beta 0.54 hotfix 4)", () => {
+  const g = ground(C.CP4_RULES);
+  const settled = truck(g, [4000, 108, 4000]);
+  for (let i = 0; i < 200; i++) settled.step(C.CP4_RULES.tickS!);
+  // Every wheel on a face tilted 60 degrees (a loop's wall coming up), held by a triangle prop.
+  const n: T3 = [Math.sin(Math.PI / 3), Math.cos(Math.PI / 3), 0];
+  const forces = (rules: S.Mtm2Rules, source: number, surface: boolean) => {
+    const state = structuredClone(settled.state);
+    for (const t of state.tires) { t.normal = [...n]; t.supportSource = source; t.supportSurface = surface; }
+    S.stepTruck(state, settled.params, { ...settled.ctx, ground: ground(rules) }, C.CP4_RULES.tickS!);
+    return state.tires.map((t) => ({ force: [...t.force], load: t.load }));
+  };
+  const plain = forces(C.CP4_RULES, 3, false);
+  const full = forces(C.CP4_RULES, 3, true);
+  // Only §14.6's normal term changes: n (n . M (0, load * (1 - n.y), 0)), in body axes.
+  const m = settled.state.matrix;
+  for (let i = 0; i < 4; i++) {
+    const L = plain[i]!.load * (1 - n[1]);
+    assert.ok(plain[i]!.load > 0);
+    const lw: T3 = [m[1]! * L, m[4]! * L, m[7]! * L];
+    const s1 = n[0] * lw[0] + n[1] * lw[1] + n[2] * lw[2];
+    const w: T3 = [n[0] * s1, n[1] * s1, n[2] * s1];
+    const expect = [0, 1, 2].map((k) => m[k]! * w[0] + m[3 + k]! * w[1] + m[6 + k]! * w[2]);
+    for (let k = 0; k < 3; k++) assert.ok(Math.abs(full[i]!.force[k]! - plain[i]!.force[k]! - expect[k]!) < 1e-6, `tire ${i} axis ${k}`);
+    assert.ok(Math.hypot(...expect) > 1);
+  }
+  // Not on a classic box or the terrain, nor with the key off.
+  assert.deepEqual(forces(C.CP4_RULES, 2, true), plain);
+  assert.deepEqual(forces({ ...C.CP4_RULES, triangles: { ...C.CP4_TRIANGLES, meshFullSupport: false } }, 3, true), plain);
+  assert.equal(C.CP4_TRIANGLES.meshFullSupport, true);
+});

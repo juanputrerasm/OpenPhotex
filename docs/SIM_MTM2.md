@@ -145,6 +145,7 @@ Every field is optional on `Mtm2Rules`; absent is MTM2's behaviour, so MTM2 and 
 | `offCentreCollision` | yes | for the host: a box model whose vertical centre is further from its origin than its height gets its box moved onto it |
 | `collisionMode`, `triangles` | 1, `CP4_TRIANGLES` | boxes with a usable `SimBox.shape` collide by their triangles |
 | `kfSurfaceVel`, `kfEntrySide` | yes, yes | on a box with a keyframed shape: the moving surface's velocity is taken off the truck's in the impulse cap, recovery, friction, bottoming, wall damping and pushed props; a probe inside a closed moving part is pushed out by the face it entered through |
+| `meshFullSupport` | yes | beta 0.54 hotfix 4's loops: a tire held up by a surface box (`supportSource` 3 and `supportSurface`) presses with its whole load along the face normal (§14.6's `load * n.y` with `n.y` taken as 1), so a loop's wall and roof hold it |
 
 **Triangle collision.** A level box (not a ground box, `type` not -1) whose `shape` passes `shapeUsable` (k-DOP volume of
 at least 1e-4 ft^3, more than 3 hull vertices, a grid within CP4's limits) is tested by `sim/cp4/truck-tri.ts` in place
@@ -156,7 +157,8 @@ and the box's corners against the wheels without the phantom corners (more than 
 against box casts the mover's corners at the base's triangles (`boxOnTri`). The rest of the contact model is
 MTM2's: the deepest support wins at the tire, then the post-step and the hull solver. `collideTruckBox`,
 `collideTruckImmovableBox` and `collideBoxes` take the rules as an optional last argument; without it every box is
-a box. A tire's `supportSource` (1 terrain, 2 box or ramp, 3 triangle prop) and `propHeight` record what holds it up.
+a box. A tire's `supportSource` (1 terrain, 2 box or ramp, 3 triangle prop), `supportSurface` (that prop is a surface
+box) and `propHeight` record what holds it up.
 
 **Keyframed shapes** (beta 0.54 hotfix 2, OpenMTM2 `docs/CP4_EXE_ANALYSIS.md` 20). An animated model's box gets
 `buildKeyframedShape(frames, frameTicks)`: the base model's triangles, at most 16 frames, one grid over every pose.
@@ -173,8 +175,9 @@ shape cache is speed only and is not kept.
 **Surfaces.** `withSurfaceMeshes(ground, boxes)` gives a ground `tireSurface`, which the tire step prefers to
 `surface`: a ray from 4 ft above the point 10 ft down into the boxes' typed faces (up component at least 0.25, the
 hit nearest the point's height), the terrain where the hit is more than 1/4 ft under it and the terrain is nearer. Only the
-first `limit` boxes count, in their order: 64 by default, as CP4 keeps them (`MAX_SURFACE_BOXES`); a host may pass more
-(`withSurfaceMeshes(ground, boxes, { limit: Infinity })`).
+first `limit` boxes count, in their order: 8,192 by default, as CP4 keeps them since beta 0.54 hotfix 4 (64 before;
+`MAX_SURFACE_BOXES`); a host may pass more (`withSurfaceMeshes(ground, boxes, { limit: Infinity })`). The boxes that
+count are marked `SimBox.surfaceBox`: a tire on one gets `meshFullSupport`.
 
 **Not here.** CP4's tree collisions (vegetation collide 1 and 2) are the host's walls, as before; how CP4's trunk
 cylinder meets a truck is not traced.

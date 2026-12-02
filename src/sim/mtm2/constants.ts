@@ -134,6 +134,12 @@ export interface TriangleCollisionRules {
    */
   kfSurfaceVel?: boolean;
   kfEntrySide?: boolean;
+  /**
+   * Beta 0.54 hotfix 4's loops (CP4_EXE_ANALYSIS.md 21, `meshFullSupport`): a tire held up by a surface model (a static
+   * model with a .SRF, `SimBox.surfaceBox`) presses with its whole load along the face's normal, whatever way the face
+   * looks, instead of the load times the normal's world up component; so a truck can drive round a loop.
+   */
+  meshFullSupport?: boolean;
 }
 export const MTM2_RULES: Mtm2Rules = Object.freeze({
   id: "mtm2", waterDragDensity: 0.15, deepWater: true, weatherGrip: true, crashDamage: true,
