@@ -67,9 +67,11 @@ pub struct Pair {
 }
 
 /// The pushable force law (§14.17) at a truck point `body` (truck axes) that is `depth` inside the face with outward
-/// normal `n`, at `cur` (both box axes). Returns whether the box was pushed.
+/// normal `n`, at `cur` (both box axes). `surface`: a keyframed prop's own surface velocity there (box axes), if any.
+/// Returns whether the box was pushed.
 pub fn push_point(
     s: &Mtm2TruckState, b: &mut SimBox, body: &V3, cur: &V3, n: &V3, depth: f64, pair: &mut Pair, dt: f64,
+    surface: Option<&V3>,
 ) -> bool {
     let (m, bm) = (&s.matrix, b.matrix);
     let [p, q, r] = s.rates;
@@ -81,11 +83,17 @@ pub fn push_point(
     let vw = to_world(m, vt[0], vt[1], vt[2]);
     let vtb = to_body(&bm, vw[0], vw[1], vw[2]);
     let [pb, qb, rb] = b.rates;
-    let vb = [
+    let mut vb = [
         b.bvel[0] + (rb * cur[2] - pb * cur[1]),
         b.bvel[1] + (pb * cur[0] - qb * cur[2]),
         b.bvel[2] + (qb * cur[1] - rb * cur[0]),
     ];
+    // Community Patch 4 beta 0.54 hotfix 2: a keyframed prop's own surface moves too (box axes; CP4_EXE_ANALYSIS.md 20.5).
+    if let Some(sf) = surface {
+        for k in 0..3 {
+            vb[k] += sf[k];
+        }
+    }
     let closing = -(n[0] * (vtb[0] - vb[0]) + n[1] * (vtb[1] - vb[1]) + n[2] * (vtb[2] - vb[2]));
     if !(closing >= 0.0) {
         return false;

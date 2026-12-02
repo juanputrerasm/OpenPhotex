@@ -29,6 +29,11 @@ pub trait ContactBody {
     fn normals(&self) -> &[f64];
     fn contact_count(&self) -> u32;
     fn set_impact_force(&mut self, f: f64);
+    /// The moving surface's velocity at each contact (world, three a point; CP4 beta 0.54 hotfix 2, 20.5): a truck's
+    /// `contact_vel`, None for a box or a truck no keyframed box has touched.
+    fn contact_vel(&self) -> Option<&[f64]> {
+        None
+    }
 }
 
 impl ContactBody for Mtm2TruckState {
@@ -61,6 +66,9 @@ impl ContactBody for Mtm2TruckState {
     }
     fn set_impact_force(&mut self, f: f64) {
         self.impact_force = f;
+    }
+    fn contact_vel(&self) -> Option<&[f64]> {
+        self.contact_vel.as_ref().map(|a| &a[..])
     }
 }
 
@@ -111,6 +119,8 @@ struct Contact {
     body: V,
     world: V,
     normal: V,
+    /// The contact's slot, for its surface velocity.
+    j: usize,
 }
 
 /// The foot of point q on the line from a in direction u (unit), and its distance from a.
@@ -187,7 +197,7 @@ pub fn solve_hull_contacts<B: ContactBody + ?Sized>(
             let normal: V = [normals[j * 3], normals[j * 3 + 1], normals[j * 3 + 2]];
             let world = add(&add(&pos, &to_world(&body)), &scale(&normal, depths[j]));
             if all_n < all.len() {
-                all[all_n] = Contact { body, world, normal };
+                all[all_n] = Contact { body, world, normal, j };
             }
             all_n += 1;
         }
@@ -267,12 +277,26 @@ pub fn solve_hull_contacts<B: ContactBody + ?Sized>(
     // Recovery (§14.12).
     let (p_roll, q_pitch, r_yaw) = (rates[0], rates[1], rates[2]);
     let omega: V = [q_pitch, r_yaw, p_roll];
-    let speed = hypot3(bvel[0], bvel[1], bvel[2]);
-    let v_scale = min(speed / 3.0, 1.0) * 0.75;
+    // The surface under a contact (CP4 20.5): world, and in body axes; zero for one that does not move.
+    let sv: Option<[f64; 48]> = s.contact_vel().map(|a| {
+        let mut o = [0.0; 48];
+        let n = a.len().min(48);
+        o[..n].copy_from_slice(&a[..n]);
+        o
+    });
+    let sv_world = |c: &Contact| -> V {
+        match &sv {
+            Some(a) => [a[c.j * 3], a[c.j * 3 + 1], a[c.j * 3 + 2]],
+            None => [0.0, 0.0, 0.0],
+        }
+    };
     let (i1, i2, i3) = (inertia[0], inertia[1], inertia[2]);
     let sum_n = |n: &[f64; 4]| n[..k].iter().fold(0.0, |a, x| a + x.abs());
     let recovery = |c: &Contact, share: f64, total: f64| {
-        let vp = scale(&add(&bvel, &cross(&omega, &c.body)), v_scale);
+        // The body's velocity less the surface's sets the factor and the point velocity it scales (CP4 0x14054d6c0).
+        let vrel = sub(&bvel, &to_body(&sv_world(c)));
+        let v_scale = min(len(&vrel) / 3.0, 1.0) * 0.75;
+        let vp = scale(&add(&vrel, &cross(&omega, &c.body)), v_scale);
         let lever = len(&c.body);
         let ax = unit(&cross(&c.body, &c.normal));
         let inertia = i2 * ax[0] * ax[0] + i3 * ax[1] * ax[1] + i1 * ax[2] * ax[2];
@@ -289,7 +313,18 @@ pub fn solve_hull_contacts<B: ContactBody + ?Sized>(
     }
     // Community Patch 4 caps each recovery at the force that just stops the closing speed (impulseCap, 11.7).
     if ground.rules().is_some_and(|r| r.impulse_cap == Some(true)) {
-        let iv = to_world(&bvel);
+        // Against a moving surface the closing speed is the mean surface's of the contacts in use (CP4 0x140581ed0).
+        let mut iv = to_world(&bvel);
+        if sv.is_some() {
+            let mut mean = [0.0; 3];
+            for c in used {
+                let w = sv_world(c);
+                for a in 0..3 {
+                    mean[a] += w[a] / k as f64;
+                }
+            }
+            iv = sub(&iv, &mean);
+        }
         for i in 0..k {
             rec[i] = min(rec[i], (mass * max(0.0, -dot(&used[i].normal, &iv))) / dt);
         }
@@ -326,7 +361,8 @@ pub fn solve_hull_contacts<B: ContactBody + ?Sized>(
         if all_n < 3 {
             vb = add(&vb, &cross(&omega, &c.body));
         }
-        let v = to_world(&vb);
+        // Sliding against the surface under it (CP4 0x1405837b0, 20.5).
+        let v = sub(&to_world(&vb), &sv_world(c));
         let vt = sub(&v, &scale(&c.normal, dot(&v, &c.normal)));
         let u = add(&vt, &v);
         // The game samples the surface at the truck position plus the unrotated body point.

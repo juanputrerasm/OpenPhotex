@@ -9,9 +9,11 @@
 //! only (a triangle tried again gives the same hit), so the queries here keep no state and take `&CollShape`. The
 //! phantom-corner cache (`corners`) is filled once, by the first box that asks, as in the TS.
 
+use crate::cp4::kf_shape::{KfPosed, KfShape};
 use crate::mtm2::math::{hypot3, js_round, max, min};
 use std::collections::HashSet;
-use std::sync::OnceLock;
+use std::ops::Deref;
+use std::sync::{OnceLock, RwLockReadGuard};
 
 pub type V3 = [f64; 3];
 
@@ -34,7 +36,8 @@ pub struct ShapeCorners {
 
 #[derive(Debug)]
 pub struct CollShape {
-    /// Nine numbers per triangle, box frame, feet.
+    /// Nine numbers per triangle, box frame, feet. Empty for a keyframed shape, whose triangles move: the queries read
+    /// them through `shape_tris`.
     pub tris: Vec<f64>,
     pub count: usize,
     pub min: V3,
@@ -50,6 +53,33 @@ pub struct CollShape {
     pub surface_types: Option<Vec<i16>>,
     /// Box corners against the triangles, set by the first box laid out against it (11.8).
     pub corners: OnceLock<ShapeCorners>,
+    /// Community Patch 4 beta 0.54 hotfix 2's keyframed shape (cp4/kf_shape.rs): an animated model's frames and its
+    /// pose, shared by every box of the model and posed in place each tick. None for a still model.
+    pub kf: Option<KfShape>,
+}
+
+/// A shape's triangles as the queries read them: a still shape's, or a keyframed shape's current pose.
+pub enum ShapeTris<'a> {
+    Still(&'a [f64]),
+    Posed(RwLockReadGuard<'a, KfPosed>),
+}
+
+impl Deref for ShapeTris<'_> {
+    type Target = [f64];
+    fn deref(&self) -> &[f64] {
+        match self {
+            ShapeTris::Still(t) => t,
+            ShapeTris::Posed(g) => &g.tris,
+        }
+    }
+}
+
+/// The triangles a query reads (nine numbers each, box frame): for a keyframed shape, the pose of this tick.
+pub fn shape_tris(s: &CollShape) -> ShapeTris<'_> {
+    match &s.kf {
+        Some(kf) => ShapeTris::Posed(kf.posed()),
+        None => ShapeTris::Still(&s.tris),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -102,8 +132,12 @@ fn len(a: &V3) -> f64 {
 }
 
 fn corner(s: &CollShape, t: usize, k: usize) -> V3 {
+    corner_in(&s.tris, t, k)
+}
+
+fn corner_in(tris: &[f64], t: usize, k: usize) -> V3 {
     let o = t * 9 + k * 3;
-    [s.tris[o], s.tris[o + 1], s.tris[o + 2]]
+    [tris[o], tris[o + 1], tris[o + 2]]
 }
 
 // ---------- k-DOP ----------
@@ -372,6 +406,7 @@ pub fn build_coll_shape<T: Copy + Into<f64>>(positions: &[T], surface_types: Opt
         grid: None,
         surface_types,
         corners: OnceLock::new(),
+        kf: None,
     };
     if !shape.degenerate {
         shape.grid = build_grid(&shape);
@@ -440,7 +475,7 @@ pub fn ray_query(s: &CollShape, origin: &V3, dir: &V3, max_len: f64) -> Option<R
         walk_max[i] = (edge - origin[i]) / dir[i];
         walk_delta[i] = g_cell[i] / dir[i].abs();
     }
-    let tris = &s.tris;
+    let tris = shape_tris(s);
     let (ox, oy, oz, dx, dy, dz) = (origin[0], origin[1], origin[2], dir[0], dir[1], dir[2]);
     let mut best: Option<usize> = None;
     let mut best_t = f64::INFINITY;
@@ -495,8 +530,8 @@ pub fn ray_query(s: &CollShape, origin: &V3, dir: &V3, max_len: f64) -> Option<R
         walk_max[j] += walk_delta[j];
     }
     let best = best?;
-    let a = corner(s, best, 0);
-    let mut n = cross(&sub(&corner(s, best, 1), &a), &sub(&corner(s, best, 2), &a));
+    let a = corner_in(&tris, best, 0);
+    let mut n = cross(&sub(&corner_in(&tris, best, 1), &a), &sub(&corner_in(&tris, best, 2), &a));
     let l = len(&n);
     n = if l == 0.0 { [0.0, 1.0, 0.0] } else { scale(&n, 1.0 / l) };
     if dot(&n, dir) > 0.0 {
@@ -670,6 +705,7 @@ pub fn cylinder_query(
     }
     let p = sub(c, &scale(axis, half_w));
     let q = add(c, &scale(axis, half_w));
+    let tris = shape_tris(s);
     let mut best: Option<CylinderHit> = None;
     for z in r0[2]..=r1[2] {
         for y in r0[1]..=r1[1] {
@@ -677,7 +713,7 @@ pub fn cylinder_query(
                 let cell = x as usize + g.dims[0] * (y as usize + g.dims[1] * z as usize);
                 for i in g.start[cell]..g.start[cell + 1] {
                     let t = g.items[i as usize] as usize;
-                    let (a, b, cc) = (corner(s, t, 0), corner(s, t, 1), corner(s, t, 2));
+                    let (a, b, cc) = (corner_in(&tris, t, 0), corner_in(&tris, t, 1), corner_in(&tris, t, 2));
                     let mut tri = Poly { v: [[0.0; 3]; 8], n: 3 };
                     tri.v[0] = a;
                     tri.v[1] = b;
@@ -723,8 +759,9 @@ pub fn cylinder_query(
 /// The distance from a point to the nearest triangle (box frame).
 pub fn point_distance(s: &CollShape, p: &V3) -> f64 {
     let mut best = f64::INFINITY;
+    let tris = shape_tris(s);
     for t in 0..s.count {
-        let d = len(&sub(p, &closest_on_triangle(p, &corner(s, t, 0), &corner(s, t, 1), &corner(s, t, 2))));
+        let d = len(&sub(p, &closest_on_triangle(p, &corner_in(&tris, t, 0), &corner_in(&tris, t, 1), &corner_in(&tris, t, 2))));
         if d < best {
             best = d;
         }
@@ -734,8 +771,9 @@ pub fn point_distance(s: &CollShape, p: &V3) -> f64 {
 
 /// A shape's triangle normal (unit), box frame.
 pub fn triangle_normal(s: &CollShape, t: usize) -> V3 {
-    let a = corner(s, t, 0);
-    let n = cross(&sub(&corner(s, t, 1), &a), &sub(&corner(s, t, 2), &a));
+    let tris = shape_tris(s);
+    let a = corner_in(&tris, t, 0);
+    let n = cross(&sub(&corner_in(&tris, t, 1), &a), &sub(&corner_in(&tris, t, 2), &a));
     let l = len(&n);
     if l == 0.0 { [0.0, 1.0, 0.0] } else { scale(&n, 1.0 / l) }
 }

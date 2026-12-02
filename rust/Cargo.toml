@@ -3,8 +3,8 @@ resolver = "2"
 members = ["crates/openphotex", "crates/openphotex-sim"]
 
 [workspace.package]
-# Follows the TypeScript library's version (package.json): the Rust port of OpenPhotex 1.7.5 is 1.7.5.
-version = "1.7.5"
+# Follows the TypeScript library's version (package.json): the Rust port of OpenPhotex 1.7.6 is 1.7.6.
+version = "1.7.6"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/juanputrerasm/OpenPhotex"

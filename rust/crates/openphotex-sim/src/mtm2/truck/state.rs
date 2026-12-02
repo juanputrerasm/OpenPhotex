@@ -152,6 +152,14 @@ pub struct Mtm2TruckState {
     pub splash: bool,
     /// The autopilot's course state (§14.22, §14.23).
     pub ap: AutopilotState,
+    /// Community Patch 4 beta 0.54 hotfix 2 (OpenMTM2 CP4_EXE_ANALYSIS.md 20.6): the physics frame the entry trackers
+    /// count, one more at each contact probe (the TS's `collisionFrame`, absent until then).
+    pub collision_frame: f64,
+    /// The moving surface's velocity (world, ft/s) at each contact point (20.5), None until a keyframed box's contact
+    /// first sets one (the TS's `contactVel`); see `set_contact_vel`.
+    pub contact_vel: Option<[f64; 48]>,
+    /// The same at each tire's support (the TS's `supportVel`); see `set_support_vel`.
+    pub support_vel: Option<[f64; 12]>,
 }
 
 impl Mtm2TruckState {
@@ -263,7 +271,31 @@ pub fn create_truck_state(pos: &[f64; 3], heading: f64, gear: i32, params: Optio
             follow: None,
             candidates: 0,
         },
+        collision_frame: 0.0,
+        contact_vel: None,
+        support_vel: None,
     }
+}
+
+/// Community Patch 4 beta 0.54 hotfix 2 (OpenMTM2 CP4_EXE_ANALYSIS.md 20.5): the moving surface's velocity (world,
+/// ft/s) at contact point `j` (0..15); None clears it. Set by a keyframed box's contacts, read by the contact solver,
+/// the bottoming and the push; every other contact leaves none. The array is made by the first velocity and kept, as
+/// the TS's.
+pub fn set_contact_vel(s: &mut Mtm2TruckState, j: usize, v: Option<&[f64; 3]>) {
+    if v.is_none() && s.contact_vel.is_none() {
+        return;
+    }
+    let a = s.contact_vel.get_or_insert([0.0; 48]);
+    a[j * 3..j * 3 + 3].copy_from_slice(v.unwrap_or(&[0.0; 3]));
+}
+
+/// The same at tire `i`'s support (0..3).
+pub fn set_support_vel(s: &mut Mtm2TruckState, i: usize, v: Option<&[f64; 3]>) {
+    if v.is_none() && s.support_vel.is_none() {
+        return;
+    }
+    let a = s.support_vel.get_or_insert([0.0; 12]);
+    a[i * 3..i * 3 + 3].copy_from_slice(v.unwrap_or(&[0.0; 3]));
 }
 
 /// `create_truck_state` in first gear.

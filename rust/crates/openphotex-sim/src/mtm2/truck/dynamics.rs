@@ -15,7 +15,7 @@ use crate::mtm2::truck::drivetrain::{delivered_torque, gear_ratio, step_gearbox,
 use crate::mtm2::truck::object_support::{object_surface_value, tire_on_object};
 use crate::mtm2::truck::params::Mtm2TruckParams;
 use crate::mtm2::truck::recovery::{helicopter_step, update_stuck, RecoveryContext};
-use crate::mtm2::truck::state::{Mtm2TruckState, TireState};
+use crate::mtm2::truck::state::{set_contact_vel, set_support_vel, Mtm2TruckState, TireState};
 use crate::mtm2::truck::trick::{trick_damping, trick_pitch_moment};
 use crate::mtm2::truck::water_drag::fluid_areas;
 use crate::mtm2::world::ground::{ground_weather_grip, Mtm2Ground};
@@ -37,6 +37,9 @@ pub struct StepContext<'a> {
     pub recovery: Option<RecoveryContext>,
     /// A network game: Community Patch 4's computer-truck grip (`ai_grip`) applies only offline.
     pub online: bool,
+    /// A track format version 6 (.SI3) world: in a drag race CP4's classic drag AI, and so its harder computer grip
+    /// (`drag_cpu_grip`), runs there (beta 0.54).
+    pub v6_world: bool,
     /// Not the game's (a host choice, OpenMTM2's): a tire held up by an object never stands on water or deep water
     /// from the terrain under it (truck/object_support.rs). Off, every tire reads the terrain as the game does.
     pub dry_on_objects: bool,
@@ -54,6 +57,7 @@ impl<'a> StepContext<'a> {
             ai_speed: None,
             recovery: None,
             online: false,
+            v6_world: false,
             dry_on_objects: false,
         }
     }
@@ -167,9 +171,11 @@ pub fn step_truck(s: &mut Mtm2TruckState, p: &Mtm2TruckParams, ctx: &StepContext
     } else {
         1.75
     };
-    // Community Patch 4: computer trucks grip harder offline outside drag races, and in drag races (10.4).
+    // Community Patch 4: computer trucks grip harder offline outside drag races (10.4). In drag races only its classic
+    // drag AI grips harder: since beta 0.54 an offline drag on a classic world uses the new drag AI, with the player's
+    // grip; online and on a version 6 world the classic one still runs.
     let ai_grip = if !ctx.human && !ctx.drag_mode && !ctx.online { rules.and_then(|r| r.ai_grip).unwrap_or(1.0) } else { 1.0 };
-    let drag_grip = if !ctx.human && ctx.drag_mode { rules.and_then(|r| r.drag_cpu_grip).unwrap_or(1.0) } else { 1.0 };
+    let drag_grip = if !ctx.human && ctx.drag_mode && (ctx.online || ctx.v6_world) { rules.and_then(|r| r.drag_cpu_grip).unwrap_or(1.0) } else { 1.0 };
     let speed = hypot3(s.bvel[0], s.bvel[1], s.bvel[2]);
     let surface_at_point = rules.is_some_and(|r| r.surface_at_point == Some(true));
 
@@ -540,6 +546,7 @@ pub fn probe_contacts(s: &mut Mtm2TruckState, p: &Mtm2TruckParams, ground: &dyn 
     let mut sign = 1.0;
     for i in 0..4 {
         let axle = s.axles[if i < 2 { 0 } else { 1 }];
+        set_support_vel(s, i, None);
         let t = &mut s.tires[i];
         t.penetration = -9999.0;
         t.lever = 0.0;
@@ -558,8 +565,12 @@ pub fn probe_contacts(s: &mut Mtm2TruckState, p: &Mtm2TruckParams, ground: &dyn 
     }
     // Every point into its contact-point slot (+0x670), where edge contacts may replace it (§14.26.6).
     s.contact_points = s.points;
+    // A new physics frame for Community Patch 4's entry trackers (CP4_EXE_ANALYSIS.md 20.6); no surface moves under a
+    // contact until a keyframed box's contact says so (20.5).
+    s.collision_frame += 1.0;
     for j in 0..16 {
         s.depths[j] = -9999.0;
+        set_contact_vel(s, j, None);
         if j < 12 {
             continue;
         }
@@ -596,6 +607,7 @@ pub fn post_step_truck(s: &mut Mtm2TruckState, p: &Mtm2TruckParams, ground: &dyn
             if st > SKIN || st < 0.0 { st - ny * SKIN } else { 0.0 }
         } else {
             s.depths[j] = pr.depth * pr.normal[1];
+            set_contact_vel(s, j, None);
             s.set_normal(j, &pr.normal);
             if pr.depth > SKIN || pr.depth < 0.0 { (pr.depth - SKIN) * pr.normal[1] } else { 0.0 }
         };
@@ -652,6 +664,7 @@ pub fn post_step_truck(s: &mut Mtm2TruckState, p: &Mtm2TruckParams, ground: &dyn
             }
             t.penetration = pen;
             t.lever = hypot2(p.tire_radius_ft, px);
+            set_support_vel(s, i, None);
         }
         sign = -sign;
     }
@@ -674,7 +687,11 @@ pub fn post_step_truck(s: &mut Mtm2TruckState, p: &Mtm2TruckParams, ground: &dyn
         if bump > t.compression {
             continue;
         }
-        let vn = dot(&t.normal, &iv);
+        // Community Patch 4 beta 0.54 hotfix 2: against a moving (keyframed) support, the speed relative to it (20.5).
+        let vn = match &s.support_vel {
+            Some(sv) => dot(&t.normal, &[iv[0] - sv[i * 3], iv[1] - sv[i * 3 + 1], iv[2] - sv[i * 3 + 2]]),
+            None => dot(&t.normal, &iv),
+        };
         // CP4 cancels less on a small prop (bottomPropPct, 11.7).
         let ph = t.prop_height;
         let share = match rules.and_then(|r| r.bottom_prop_share.map(|b| (b, r.small_prop_ratio))) {

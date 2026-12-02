@@ -93,7 +93,8 @@ pub struct Mtm2Rules {
     /// A computer truck's grip factor times this, offline and outside drag races (10.4).
     #[serde(default)]
     pub ai_grip: Option<f64>,
-    /// A computer truck's grip limit and its autopilot steering slew times these in drag races (10.4).
+    /// A computer truck's grip limit and its autopilot steering slew times these in drag races, under CP4's classic drag
+    /// AI only: online or on a version 6 world (StepContext `v6_world`); 10.4.
     #[serde(default)]
     pub drag_cpu_grip: Option<f64>,
     #[serde(default)]
@@ -174,6 +175,13 @@ pub struct TriangleCollisionRules {
     /// Small props: recovery scaled by height (off in CP4) and capped at this share of the truck weight.
     pub small_prop_impulse: bool,
     pub small_prop_max_g: f64,
+    /// Beta 0.54 hotfix 2's keyframed shapes (CP4_EXE_ANALYSIS.md 20): a contact on one carries the moving surface's
+    /// velocity (kfSurfaceVel), and a probe that went into a closed part is pushed back out of the face it came in by
+    /// (kfEntrySide). Only boxes whose shape is keyframed (cp4/kf_shape.rs) are concerned. Absent is off.
+    #[serde(default)]
+    pub kf_surface_vel: bool,
+    #[serde(default)]
+    pub kf_entry_side: bool,
 }
 
 /// A rule set with every optional field absent.

@@ -11,7 +11,7 @@ use crate::mtm2::collide::truck_pair::ForceMoment;
 use crate::mtm2::math::{add, cross, dot, hypot2, hypot3, max, scale, sub, to_body_v, to_world_v, unit};
 use crate::mtm2::truck::params::Mtm2TruckParams;
 use crate::mtm2::truck::recovery::truck_radius;
-use crate::mtm2::truck::state::Mtm2TruckState;
+use crate::mtm2::truck::state::{set_contact_vel, set_support_vel, Mtm2TruckState};
 
 type V3 = [f64; 3];
 
@@ -135,6 +135,7 @@ fn edge_as_ground(e0: &V3, e1: &V3, s: &mut Mtm2TruckState, p: &Mtm2TruckParams,
     }
     let pw = add(&s.pos, &to_world_v(&s.matrix, &pp));
     let n = (ctx.ground_normal)(pw[0], pw[2]);
+    set_support_vel(s, i, None);
     let t = &mut s.tires[i];
     t.penetration = pen;
     t.on_ground = true;
@@ -311,6 +312,7 @@ fn edge_against_hull(e0: &V3, e1: &V3, o: &EdgeObstacle, s: &mut Mtm2TruckState,
         }
         s.contact_points[j * 3..j * 3 + 3].copy_from_slice(&cpt);
         s.depths[j] = depth;
+        set_contact_vel(s, j, None);
         s.set_normal(j, &n);
     };
     // axis: 0 x, 1 y, 2 z; bounds on the other two axes as (axis, lo, hi).

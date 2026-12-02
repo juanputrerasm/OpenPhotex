@@ -5,6 +5,7 @@
 //! truck every frame from the level's .RA0 / .RA1 layers.
 
 use crate::cp4::coll_shape::CollShape;
+use crate::cp4::kf_shape::KfTracker;
 use crate::mtm2::math::{euler_matrix, hypot3, max, to_int32};
 use crate::mtm2::world::wrap::wrap_coord;
 use crate::mtm2::RangeError;
@@ -59,6 +60,11 @@ pub struct SimBox {
     /// The support cylinder's hold slots (11.5), by tire. The TS keeps them in a WeakMap keyed by the box and the
     /// tire object; here the box keeps them, keyed by the tire's address (see `cp4::truck_tri`).
     pub holds: Vec<(usize, Hold)>,
+    /// Community Patch 4 beta 0.54 hotfix 2's entry trackers on a keyframed shape (CP4_EXE_ANALYSIS.md 20.6), by truck
+    /// and then by probe (0 the reference point, 1..12 the hull points, 13..16 the hubs) in the order first tracked.
+    /// The TS keeps them in WeakMaps keyed by the truck state and the box; here the box keeps them, keyed by the truck
+    /// state's address, as `holds`.
+    pub kf_trackers: Vec<(usize, Vec<(u32, KfTracker)>)>,
 }
 
 /// The corner order of the game's box setup (§14.15).
@@ -101,6 +107,7 @@ pub fn create_box(pos: &[f64; 3], size: &[f64; 3], mass: f64, angles: &[f64; 3])
         shape: None,
         ground: false,
         holds: Vec::new(),
+        kf_trackers: Vec::new(),
     }
 }
 

@@ -11,7 +11,7 @@ use crate::mtm2::math::{add, euler_matrix, hypot2, hypot3, max, min, scale, sub,
 use crate::mtm2::truck::dynamics::truck_weight;
 use crate::mtm2::truck::params::Mtm2TruckParams;
 use crate::mtm2::truck::recovery::truck_radius;
-use crate::mtm2::truck::state::Mtm2TruckState;
+use crate::mtm2::truck::state::{set_contact_vel, set_support_vel, Mtm2TruckState};
 use serde::Deserialize;
 
 type V3 = [f64; 3];
@@ -248,6 +248,7 @@ pub fn collide_truck_top_crush(
                 depth = crush(car, cab, depth, s, ctx);
             }
             s.depths[j] = depth;
+            set_contact_vel(s, j, None);
             s.set_normal(j, &to_world_v(&mm, &OUT[face]));
         }
     }
@@ -324,7 +325,8 @@ fn wheel_on_part(
     }
     let t = &mut s.tires[i];
     t.penetration = pen;
-    t.lever = hypot2(r, a[0] + side * w / 2.0);
+    set_support_vel(s, i, None);
+    s.tires[i].lever = hypot2(r, a[0] + side * w / 2.0);
 }
 
 /// The tire contact point against a part (`0x4b6350`, `0x4b9d20`): slots 13 to 16.
@@ -363,6 +365,7 @@ fn tire_point_on_part(
         depth = crush(car, cab, depth, s, ctx);
     }
     s.depths[j] = depth;
+    set_contact_vel(s, j, None);
     s.set_normal(j, &scale(&nw, -1.0));
     s.set_point(j, &pt);
 }

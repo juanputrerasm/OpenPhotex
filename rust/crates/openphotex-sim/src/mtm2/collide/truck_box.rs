@@ -21,7 +21,7 @@ use crate::cp4::truck_tri::{
 use crate::mtm2::math::{hypot2, hypot3, max, min, to_body, to_world, unit};
 use crate::mtm2::truck::params::Mtm2TruckParams;
 use crate::mtm2::truck::recovery::truck_radius;
-use crate::mtm2::truck::state::Mtm2TruckState;
+use crate::mtm2::truck::state::{set_contact_vel, set_support_vel, Mtm2TruckState};
 
 /// The sphere and separating-axis early out (§14.14 step 1). A box that takes Community Patch 4's triangle path
 /// (`rules`, `triangle_box`) is separated only past both its own faces and its model's triangles: CP4 widens each
@@ -83,7 +83,7 @@ pub fn collide_truck_box(
     // Community Patch 4 tests a box with a usable shape by its triangles (cp4/truck_tri.rs).
     let tri = triangle_box(b, rules);
     if tri {
-        tri_hull_points(s, b, &mut pair, dt);
+        tri_hull_points(s, b, &mut pair, dt, rules);
     } else {
         hull_points(s, b, &mut pair, dt);
     }
@@ -135,7 +135,7 @@ pub fn collide_truck_immovable_box(
     let tri = triangle_box(b, rules);
     let mut hull = Pair { pushable: false, touch: None, m_eff: truck_mass(p), on_box: None, on_truck: None };
     if tri {
-        tri_hull_points(s, b, &mut hull, dt);
+        tri_hull_points(s, b, &mut hull, dt, rules);
     } else {
         hull_points(s, b, &mut hull, dt);
     }
@@ -190,8 +190,9 @@ fn hull_points(s: &mut Mtm2TruckState, b: &mut SimBox, pair: &mut Pair, dt: f64)
         }
         if !pair.pushable {
             s.depths[j] = depth;
+            set_contact_vel(s, j, None);
             s.set_normal(j, &to_world(&bm, n[0], n[1], n[2]));
-        } else if depth > 0.0 && push_point(s, b, &body, &cur, &n, depth, pair, dt) {
+        } else if depth > 0.0 && push_point(s, b, &body, &cur, &n, depth, pair, dt, None) {
             (rel, prev_ref) = reference(s, b);
         }
     }
@@ -241,7 +242,8 @@ fn wheel_suspension(s: &mut Mtm2TruckState, p: &Mtm2TruckParams, b: &SimBox, i: 
     }
     let t = &mut s.tires[i];
     t.penetration = pen;
-    t.lever = hypot2(r, px);
+    set_support_vel(s, i, None);
+    s.tires[i].lever = hypot2(r, px);
 }
 
 /// A tire contact point (13 to 16) against the box (§14.14 step 3, §14.17).
@@ -283,11 +285,12 @@ fn tire_contact_point(s: &mut Mtm2TruckState, p: &Mtm2TruckParams, b: &mut SimBo
     }
     if pair.pushable {
         if depth > 0.0 {
-            push_point(s, b, &point, &pb, &out, depth, pair, dt);
+            push_point(s, b, &point, &pb, &out, depth, pair, dt, None);
         }
         return;
     }
     s.depths[j] = depth;
+    set_contact_vel(s, j, None);
     s.set_normal(j, &out_world);
     s.set_point(j, &point);
 }

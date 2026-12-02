@@ -13,7 +13,7 @@
 use crate::mtm2::math::{cross, dot, hypot2, hypot3, max, sub, to_body, to_world};
 use crate::mtm2::truck::params::Mtm2TruckParams;
 use crate::mtm2::truck::recovery::truck_radius;
-use crate::mtm2::truck::state::Mtm2TruckState;
+use crate::mtm2::truck::state::{set_contact_vel, Mtm2TruckState};
 
 type V3 = [f64; 3];
 
@@ -115,6 +115,7 @@ pub fn collide_truck_face(s: &mut Mtm2TruckState, p: &Mtm2TruckParams, f: &SimFa
             continue;
         }
         s.depths[j] = depth;
+        set_contact_vel(s, j, None);
         s.set_normal(j, &n);
     }
     // Tire contact points 13 to 16: the point of each tire toward the face, as for a box's side (truck_box.rs).
@@ -134,6 +135,7 @@ pub fn collide_truck_face(s: &mut Mtm2TruckState, p: &Mtm2TruckParams, f: &SimFa
             continue;
         }
         s.depths[j] = depth;
+        set_contact_vel(s, j, None);
         s.set_normal(j, &n);
         s.set_point(j, &point);
     }
