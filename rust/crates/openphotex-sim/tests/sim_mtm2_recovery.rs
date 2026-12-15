@@ -151,3 +151,57 @@ fn the_players_stuck_timer_counts_while_lying_on_the_hull_resets_past_5_s_recove
     update_stuck(&mut s, &p, &g, &r, 3.0, 2, false, 0.5);
     near(s.heli_timer, -2.5, 1e-6);
 }
+
+// Community Patch 4 beta 0.55 (OpenMTM2 CP4_EXE_ANALYSIS.md 24.3).
+#[test]
+fn cp4_055_cpu_self_right_a_computer_truck_on_its_roof_is_righted_in_place_facing_the_given_point() {
+    let (g, p) = setup();
+    let mut s = create_truck_state(&[1000.0, 106.0, 1000.0], 0.0, gear::FIRST, Some(&p));
+    s.euler[1] = std::f64::consts::PI;
+    let r = RecoveryContext {
+        cpu_self_right: true,
+        face_target: Some([1100.0, 100.0, 1000.0]),
+        ..rc(true, false, true, difficulty::ROOKIE, false, Some(straight([900.0, 100.0, 900.0], [1000.0, 100.0, 1500.0])))
+    };
+    let (mut reset_at, mut y_before, mut lifted, mut x0) = (-1.0, s.pos[1], false, s.pos[0]);
+    run(&mut s, &p, &g, &r, 4.0, |s, t| {
+        lifted |= s.heli_timer > 0.0;
+        if reset_at < 0.0 && s.pos[1] - y_before > 8.0 {
+            reset_at = t;
+            x0 = s.pos[0];
+        }
+        y_before = s.pos[1];
+    });
+    assert!(reset_at > 0.0, "righted");
+    assert!(!lifted, "no helicopter");
+    assert!(s.euler[1].cos().abs() > 0.9, "upright");
+    assert!((x0 - 1000.0).abs() < 10.0);
+    assert!((s.euler[2] - std::f64::consts::FRAC_PI_2).abs() < 0.3, "heading {}", s.euler[2]);
+}
+
+#[test]
+fn cp4_055_cpu_self_right_an_autopilot_truck_held_within_30_ft_for_5_s_is_lifted_moving_on_re_anchors() {
+    let (g, p) = setup();
+    let r = RecoveryContext {
+        cpu_self_right: true,
+        ..rc(true, false, true, difficulty::ROOKIE, false, Some(straight([900.0, 100.0, 900.0], [1000.0, 100.0, 1500.0])))
+    };
+    let mut s = create_truck_state(&[1000.0, 102.0, 1000.0], 0.0, gear::FIRST, Some(&p));
+    let mut lift_at = -1.0;
+    let mut i = 0;
+    while (i as f64) < 6.0 / DT && lift_at < 0.0 {
+        s.pos[2] += 4.0 * DT;
+        if update_stuck(&mut s, &p, &g, &r, 4.0, 0, false, DT) == Some(RecoveryAction::Lift) {
+            lift_at = i as f64 * DT;
+        }
+        i += 1;
+    }
+    assert!(lift_at > 4.9 && lift_at < 5.1, "lift at {lift_at}");
+    assert_eq!(s.stuck_anchor, None);
+    let mut m = create_truck_state(&[1000.0, 102.0, 1000.0], 0.0, gear::FIRST, Some(&p));
+    for _ in 0..(20.0 / DT) as usize {
+        m.pos[2] += 10.0 * DT;
+        assert_ne!(update_stuck(&mut m, &p, &g, &r, 10.0, 0, false, DT), Some(RecoveryAction::Lift));
+    }
+    assert_eq!(m.heli_timer, 0.0);
+}

@@ -164,3 +164,53 @@ test("the player's stuck timer: counts while lying on the hull, resets past -5 s
   S.updateStuck(state, params, ground, rc, 3, 2, false, 0.5);
   near(state.heliTimer, -2.5);
 });
+
+// Community Patch 4 beta 0.55 (OpenMTM2 CP4_EXE_ANALYSIS.md 24.3).
+test("CP4 0.55 cpuSelfRight: a computer truck on its roof is righted in place, facing the given point, not lifted", () => {
+  const { ground, params } = setup();
+  const state = S.createTruckState([1000, 106, 1000], 0, S.GEAR.FIRST, params);
+  state.euler[1] = Math.PI;
+  const segment = straight([900, 100, 900], [1000, 100, 1500]);
+  const rc: S.RecoveryContext = {
+    racing: true, player: false, autopilot: true, difficulty: S.DIFFICULTY.ROOKIE, summit: false, segment, previous: null,
+    cpuSelfRight: true, faceTarget: [1100, 100, 1000],
+  };
+  let resetAt = -1, yBefore = state.pos[1], lifted = false, x0 = state.pos[0];
+  run(state, params, ground, rc, 4, (t) => {
+    if (state.heliTimer > 0) lifted = true;
+    if (resetAt < 0 && state.pos[1] - yBefore > 8) { resetAt = t; x0 = state.pos[0]; }
+    yBefore = state.pos[1];
+  });
+  assert.ok(resetAt > 0, "righted");
+  assert.equal(lifted, false, "no helicopter");
+  assert.ok(Math.abs(Math.cos(state.euler[1])) > 0.9, "upright");
+  near(Math.abs(x0 - 1000) < 10 ? 1 : 0, 1);
+  // Facing +x (the face target east of it), not the segment's end to the north.
+  assert.ok(Math.abs(state.euler[2] - Math.PI / 2) < 0.3, `heading ${state.euler[2]}`);
+});
+
+test("CP4 0.55 cpuSelfRight: an autopilot truck held within 30 ft for 5 s is lifted; moving on re-anchors", () => {
+  const { ground, params } = setup();
+  const segment = straight([900, 100, 900], [1000, 100, 1500]);
+  const rc: S.RecoveryContext = {
+    racing: true, player: false, autopilot: true, difficulty: S.DIFFICULTY.ROOKIE, summit: false, segment, previous: null,
+    cpuSelfRight: true,
+  };
+  const s = S.createTruckState([1000, 102, 1000], 0, S.GEAR.FIRST, params);
+  const dt = 1 / 60;
+  // Rolling slowly (under the old 15 ft/s rule) but within 30 ft: lifted at 5 s, not before.
+  let liftAt = -1;
+  for (let i = 0; i < 6 / dt && liftAt < 0; i++) {
+    s.pos[2] += 4 * dt;
+    if (S.updateStuck(s, params, ground, rc, 4, 0, false, dt) === "lift") liftAt = i * dt;
+  }
+  assert.ok(liftAt > 4.9 && liftAt < 5.1, `lift at ${liftAt}`);
+  assert.equal(s.stuckAnchor, undefined);
+  // Slow but covering ground: re-anchored past 30 ft, never lifted.
+  const m = S.createTruckState([1000, 102, 1000], 0, S.GEAR.FIRST, params);
+  for (let i = 0; i < 20 / dt; i++) {
+    m.pos[2] += 10 * dt;
+    assert.notEqual(S.updateStuck(m, params, ground, rc, 10, 0, false, dt), "lift");
+  }
+  assert.ok(m.heliTimer === 0);
+});

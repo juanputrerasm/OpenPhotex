@@ -121,6 +121,11 @@ export interface Mtm2TruckState {
   contactVel?: Float64Array;
   supportVel?: Float64Array;
   collisionFrame?: number;
+  /**
+   * Community Patch 4 beta 0.55's stuck test (recovery.ts `cpuSelfRight`, OpenMTM2 CP4_EXE_ANALYSIS.md 24.3): where the
+   * truck was last anchored (x, z) and how long it has stayed within `ANCHOR_FT` of it; absent until the test runs.
+   */
+  stuckAnchor?: { x: number; z: number; time: number };
 }
 
 export interface AutopilotState {
