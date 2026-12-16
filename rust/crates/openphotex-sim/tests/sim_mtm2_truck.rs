@@ -154,7 +154,10 @@ fn gearbox_automatic_thresholds_manual_requests_park_brakes_drag_staging() {
     // Manual.
     assert_eq!(run(gear::SECOND, 1, gctx(4000.0, false, 10.0, false)).gear, gear::THIRD);
     assert_eq!(run(gear::THIRD, 1, gctx(4000.0, false, 10.0, false)).gear, gear::THIRD);
-    assert_eq!(run(gear::FIRST, -1, gctx(4000.0, false, 5.0, false)).gear, gear::FIRST);
+    // Down to any gear at any speed (OpenMetalCrush PR, och-dx), Park only when stopped.
+    assert_eq!(run(gear::FIRST, -1, gctx(4000.0, false, 5.0, false)).gear, gear::NEUTRAL);
+    assert_eq!(run(gear::REVERSE, -1, gctx(800.0, false, 5.0, false)).gear, gear::REVERSE);
+    assert_eq!(run(gear::REVERSE, -1, gctx(800.0, false, 0.0, false)).gear, gear::PARK);
     assert_eq!(run(gear::FIRST, -1, gctx(4000.0, false, 0.0, false)).gear, gear::NEUTRAL);
     assert_eq!(run(gear::PARK, 1, gctx(800.0, false, 10.0, false)).gear, gear::REVERSE);
     assert_eq!(run(gear::PARK, 1, gctx(800.0, false, 0.0, true)).gear, gear::NEUTRAL);
@@ -192,11 +195,11 @@ fn keyboard_pedals_ramp_at_half_their_stored_rates() {
     near(r.throttle, 0.35 * KEY_DT_SCALE, 1e-6);
     apply_keyboard(&mut r, &keys(true, false, false, false), &ControlContext { forward_speed: -3.0, ..ctx });
     assert_eq!(r.gear, gear::FIRST);
-    // Manual shifting: the throttle holds when the key is released.
+    // Manual shifting: the throttle falls when the key is released too (OpenMetalCrush PR, och-dx; the game holds it).
     let mut m = create_control_state(gear::FIRST);
     m.throttle = 0.5;
     apply_keyboard(&mut m, &keys(false, false, false, false), &ControlContext { auto_shift: false, ..ctx });
-    assert_eq!(m.throttle, 0.5);
+    assert!(m.throttle < 0.5);
     // In a drag race the brake only brakes until 4 segments are passed.
     let mut d = create_control_state(gear::FIRST);
     apply_keyboard(

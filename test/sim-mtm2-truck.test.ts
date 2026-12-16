@@ -137,8 +137,11 @@ test("gearbox: automatic thresholds, manual requests, Park brakes, drag staging"
   // Manual.
   b = box(GEAR.SECOND, 1); stepGearbox(b, ctx(4000, false)); assert.equal(b.gear, GEAR.THIRD);
   b = box(GEAR.THIRD, 1); stepGearbox(b, ctx(4000, false)); assert.equal(b.gear, GEAR.THIRD);
-  b = box(GEAR.FIRST, -1); stepGearbox(b, ctx(4000, false, 5)); assert.equal(b.gear, GEAR.FIRST);
+  // Down to any gear at any speed (OpenMetalCrush PR, och-dx), Park only when stopped.
+  b = box(GEAR.FIRST, -1); stepGearbox(b, ctx(4000, false, 5)); assert.equal(b.gear, GEAR.NEUTRAL);
   b = box(GEAR.FIRST, -1); stepGearbox(b, ctx(4000, false, 0)); assert.equal(b.gear, GEAR.NEUTRAL);
+  b = box(GEAR.REVERSE, -1); stepGearbox(b, ctx(800, false, 5)); assert.equal(b.gear, GEAR.REVERSE);
+  b = box(GEAR.REVERSE, -1); stepGearbox(b, ctx(800, false, 0)); assert.equal(b.gear, GEAR.PARK);
   b = box(GEAR.PARK, 1); stepGearbox(b, ctx(800, false)); assert.equal(b.gear, GEAR.REVERSE);
   b = box(GEAR.PARK, 1); stepGearbox(b, ctx(800, false, 0, true)); assert.equal(b.gear, GEAR.NEUTRAL);
   b = box(GEAR.NEUTRAL, -1); stepGearbox(b, ctx(800, false, 0, true)); assert.equal(b.gear, GEAR.PARK);
@@ -165,11 +168,11 @@ test("keyboard pedals ramp at half their stored rates", () => {
   near(r.throttle, 0.35 * KEY_DT_SCALE);
   applyKeyboard(r, { accelerate: true, brake: false, left: false, right: false }, { ...ctx, forwardSpeed: -3 });
   assert.equal(r.gear, GEAR.FIRST);
-  // Manual shifting: the throttle holds when the key is released.
+  // Manual shifting: the throttle falls when the key is released too (OpenMetalCrush PR, och-dx; the game holds it).
   const m = createControlState();
   m.throttle = 0.5;
   applyKeyboard(m, { accelerate: false, brake: false, left: false, right: false }, { ...ctx, autoShift: false });
-  assert.equal(m.throttle, 0.5);
+  assert.ok(m.throttle < 0.5);
   // In a drag race the brake only brakes until 4 segments are passed.
   const d = createControlState();
   applyKeyboard(d, { accelerate: false, brake: true, left: false, right: false }, { ...ctx, forwardSpeed: 0, dragMode: true, segments: 2 });
