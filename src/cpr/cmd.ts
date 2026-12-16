@@ -17,7 +17,8 @@
                    "vertexIndex,u,v"
 
   Numbers are fixed point (see CMD_POSITION_SCALE and friends): positions and centres in 1/256
-  ft, normals in 1/65536, texture coordinates over 0xFF0000 with V top-down. Native axes are
+  ft, normals in 1/65536, texture coordinates over 2^24 (a 256-texel square, as
+  in a .BIN) with V top-down. Native axes are
   X lateral, Y up, Z forward, and lowDetailCenterZ is added to Z to seat the high-detail model on
   its low-detail counterpart. Stock faces are type 0x29 with three or four corners; stock part
   angles are all zero, and the convention for a non-zero angle is unknown.
@@ -33,8 +34,12 @@ import type { Vec3 } from "../truck/common.ts";
 export const CMD_POSITION_SCALE = 1 / 256;
 /** Normals are in 1/65536; normalize after scaling. */
 export const CMD_NORMAL_SCALE = 1 / 65536;
-/** Texture coordinates are divided by this; V runs top-down. */
-export const CMD_UV_SCALE = 0xff0000;
+/**
+ * Texture coordinates are 16.16 texels in a 256-texel square, as a .BIN's (BIN_UV_SCALE): divided by this; V runs
+ * top-down. The 28 stock cars' corners reach 255.9997 texels and 402 values pass 255 (docs/TRUCKS.md); 0xFF0000,
+ * used before, carried those past the texture's edge.
+ */
+export const CMD_UV_SCALE = 0x1000000;
 /** The face type every stock car uses. */
 export const CMD_FACE_TYPE = 0x29;
 

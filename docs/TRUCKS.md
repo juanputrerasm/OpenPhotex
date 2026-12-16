@@ -47,7 +47,7 @@ These are `VEHICLE\<car>.CAR` files:
 This is a text model of individually positioned parts:
 - **Header:** `name`, `lowDetailName` (the low-detail `.BIN`), `lowDetailCenterZ` and `material` (a `.RAW` texture).
 - **Parts:** each has a centre, an angle, a vertex list, a normal list and faces. A face is a `type,cornerCount` line, a four-value plane line, and `cornerCount` lines of `vertexIndex,u,v`.
-- **Fixed-point numbers:** positions and centres are in 1/256 ft (`CMD_POSITION_SCALE`), normals in 1/65536 (`CMD_NORMAL_SCALE`), and texture coordinates over `0xFF0000` (`CMD_UV_SCALE`) with V top-down.
+- **Fixed-point numbers:** positions and centres are in 1/256 ft (`CMD_POSITION_SCALE`), normals in 1/65536 (`CMD_NORMAL_SCALE`), and texture coordinates over 2^24 (`CMD_UV_SCALE`) with V top-down: 16.16 texels in a 256-texel square, as a .BIN's (docs/BIN.md, "Texture coordinates"). The 28 stock cars' 136,568 corners reach 255.9997 texels and 402 values pass 255, which 0xFF0000 (used before) carried past the texture's edge; none leaves the square.
 - **Axes:** native axes are X lateral, Y up and Z forward. `lowDetailCenterZ` is added to Z to seat the model on its low-detail counterpart.
 
 `parseCprCmd` returns the file's own numbers and faces. Scaling, axes and triangulation are left to the consumer.

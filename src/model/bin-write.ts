@@ -59,7 +59,7 @@ export interface BinWriteMaterial2 {
 export interface BinWriteFace {
   /** Zero-based, into the model's vertices. */
   vertexIndices: number[];
-  /** Raw texture coordinates over 0xFF0000, as parseBin returns them; rounded to integers. Zero when absent. */
+  /** Raw texture coordinates, 16.16 texels (over BIN_UV_SCALE), as parseBin returns them; rounded to integers. Zero when absent. */
   u?: number[];
   v?: number[];
 }

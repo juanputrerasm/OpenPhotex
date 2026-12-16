@@ -60,7 +60,7 @@ export {
 export type { CmdModel, CmdPart, CmdFace, CmdCorner } from "./cpr/cmd.ts";
 export type { TruckManifest, TruckManifestKind } from "./truck/manifest.ts";
 export {
-  parseBin, MRGL, MRGLMAT, MRGLMAT2, BIN_GEOMETRY_DIVISOR, BIN_TRANSPARENT_FACE_TYPES, BIN_SOLID_FACE_TYPE, BIN_TEXTURE_NAME_MAX,
+  parseBin, MRGL, MRGLMAT, MRGLMAT2, BIN_GEOMETRY_DIVISOR, BIN_UV_SCALE, BIN_TRANSPARENT_FACE_TYPES, BIN_SOLID_FACE_TYPE, BIN_TEXTURE_NAME_MAX,
   BIN_MAPPED_FACETS, BIN_UNMAPPED_FACETS,
 } from "./model/bin.ts";
 export type { BinModel, BinFace, BinMaterial, BinMaterial2 } from "./model/bin.ts";

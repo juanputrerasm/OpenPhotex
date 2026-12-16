@@ -3,7 +3,7 @@
 */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BIN_GEOMETRY_DIVISOR, MRGL, MRGLMAT, parseBin } from "../src/index.ts";
+import { BIN_GEOMETRY_DIVISOR, BIN_UV_SCALE, MRGL, MRGLMAT, parseBin } from "../src/index.ts";
 import { latin1 } from "./fixtures/build.ts";
 
 /** Little-endian int32 words, with strings written into fixed-width fields. */
@@ -130,4 +130,27 @@ test("LWO and unknown signatures are identified, not decoded", () => {
 
 test("geometry divisors", () => {
   assert.deepEqual(BIN_GEOMETRY_DIVISOR, { legacy: 64, hellbender: 4096, terminalVelocity: 8192 });
+});
+
+test("texture coordinates: 16.16 texels in a 256-texel square that repeats", () => {
+  assert.equal(BIN_UV_SCALE, 2 ** 24);
+  const square = 256 * 65536;
+  // Corners whole squares away, as Community Patch 4 and kf2416's trucks store them: 117 squares down, 13 to the left.
+  const u = [fixed(10), -13 * square + fixed(200), fixed(255.5)];
+  const v = [117 * square + fixed(1), 117 * square + fixed(128), fixed(255.99998)];
+  const bytes = new Words()
+    .int(MRGL.MAGNIFY, 65536)
+    .int(MRGL.VLIST, 0, 3, 0, 0, 0, 200, 0, 0, 0, 0, 200)
+    .int(MRGL.TEXTURE, 0).name("cab.png", 16)
+    .int(MRGL.ZGFACETTMAP, 3, 0, 0, 65536, 0, 0, u[0], v[0], 1, u[1], v[1], 2, u[2], v[2])
+    .int(MRGL.EOL)
+    .bytes();
+  const [face] = parseBin(bytes).faces;
+  // Returned as stored, unbounded: no clamp, no wrap.
+  assert.deepEqual(face.u, u);
+  assert.deepEqual(face.v, v);
+  // Wrapped by the square, each corner lands on the texel it names.
+  const texel = (raw: number) => (((raw / BIN_UV_SCALE) % 1 + 1) % 1) * 256;
+  assert.deepEqual(face.u.map(texel), [10, 200, 255.5]);
+  assert.deepEqual(face.v.map((x) => Math.round(texel(x) * 65536) / 65536), [1, 128, fixed(255.99998) / 65536]);
 });

@@ -97,6 +97,16 @@ export const MRGLMAT2 = { NORMALMAP: 0x0001 } as const;
 export const BIN_GEOMETRY_DIVISOR = { legacy: 64, hellbender: 4096, terminalVelocity: 8192 } as const;
 
 /*
+  Texture coordinates: a face's u and v are 16.16 texels in a 256-texel square, whatever the
+  texture's own size (Traxx shifts them down by 2 for a 64-pixel texture), so one texture across is
+  2^24, and the square repeats: a coordinate outside it wraps. Retail models stay inside it (largest
+  255.99998 texels); Community Patch 4's cockpit models and kf2416's converted trucks sit whole
+  squares away (up to square 117) and draw right only wrapped. The viewers once divided by 0xFF0000,
+  which slid such a face k/255 of a texture. See docs/BIN.md, "Texture coordinates".
+*/
+export const BIN_UV_SCALE = 0x1000000;
+
+/*
   Record lengths for records the walk steps over, mirroring the engine's MRGLSizeRaw() via the
   fork's mrglSkipInts (TrackPODModel.cpp:104-192). A decoder that stops at the first record it
   does not draw loses every polygon after it, which is how MRGL_MATERIAL2 and MRGL_NORMALMAP
@@ -173,7 +183,7 @@ export interface BinFace {
   magic: number;
   /** Zero-based vertex indices. */
   vertexIndices: number[];
-  /** Raw texture coordinates, over 0xFF0000; zeros for an unmapped face. */
+  /** Raw texture coordinates, 16.16 texels: over BIN_UV_SCALE, unbounded (the texture wraps); zeros for an unmapped face. */
   u: number[];
   v: number[];
   /** Whether the file stored the indices one-based (and they were corrected). */

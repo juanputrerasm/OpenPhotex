@@ -57,6 +57,20 @@ Editor units per vertex are `(raw >> 1) * 65536 / (magnify * divisor)` (`BIN_GEO
 
 The TV-family engines size a model as `world = raw * 65536 / magnify`. FuryEdit.exe computes model extents exactly that way (at `0x4053b0`). Every `.DEF` hit radius across 193 TV and Fury3 definitions equals the model's vertex radius at that scale, times 1.00 to 1.4 (median 1.15). The same derivation reproduces Hellbender's divisor. JSPod used `10922.667` (2^15 / 3, the vertical height step), which drew TV and Fury3 models at 75% of their width. It now uses 8192.
 
+## Texture coordinates
+
+A mapped face's `u` and `v` are 16.16 texel coordinates in a **256-texel square, whatever the texture's own size**, so one texture across is `BIN_UV_SCALE` = 2^24. Traxx draws a 64-pixel texture by shifting its corners' texels down by 2 (`TraxxView.cpp`, `tptr->w == 64`), which is the same square seen at a quarter of the resolution. The square **repeats**: a coordinate outside it wraps, so `u / BIN_UV_SCALE` is a texture coordinate to be drawn with the texture repeating, not clamped.
+
+Evidence:
+
+- **Retail models stay inside the square.** 1,180 models (177,874 mapped faces) in the MTM2 install's archives other than Community Patch 4's `cockpit.pod`: none leaves it, and the largest coordinate is 255.99998 texels. 5,122 faces go past 255, which a 255-texel scale would carry past the texture's edge.
+- **Community content relies on the wrap.** Community Patch 4's own cockpit models place 18,661 faces whole squares away (up to texel 1,593) and stretch 592 across more than one. kf2416's converted trucks (the Masters of Metal pack, the Half-Life Black Mesa SUV) put most faces in other squares, Sudden Impact's cab at v square 117. All of them draw right in Community Patch 4.
+- **0xFF0000 was wrong.** JSTrackViewer, JSTruckViewer, JSPod, OpenMTM2, OpenMetalCrush, JPod and KPod divided by 0xFF0000, which on retail models moves a corner by at most one texel but slides a face k squares away k/255 of a texture (half a texture for that cab). Those that also clamped to 0..1 drew every such face with one edge texel.
+
+CPR's `.CMD` cars store their texture coordinates the same way (`CMD_UV_SCALE`, docs/TRUCKS.md).
+
+How a renderer samples (nearest or filtered, snapped to texel centres) is its own business; repeating is not.
+
 ## Writing
 
 `writeBin` takes what `parseBin` reads back: the raw vertex words, and faces grouped under the texture, facet opcode and optional `MRGL_MATERIAL`/`MRGL_MATERIAL2` they are drawn with. It writes `MRGL_MAGNIFY`, the vertex list, a `MRGL_TEXTURE` (or `MRGL_TEXTURE64` for a name over 15 bytes) whenever the texture changes, each group's materials, the facets and `MRGL_EOL`. Only the facets `parseBin` reads are accepted (`BIN_MAPPED_FACETS`, `BIN_UNMAPPED_FACETS`).

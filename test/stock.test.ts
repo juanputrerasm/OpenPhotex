@@ -77,6 +77,34 @@ function stock(relative: string) {
   return { path, skip: existsSync(path) ? false : `no ${path}` };
 }
 
+/*
+  The archives a game shipped. Other games' folders hold only those; the MTM2 folder is a played
+  install, so it is read by the retail archives' names. Community Patch 3/4 and C-POD rename an
+  archive they replace to <NAME>.POD.old.POD (TRUCK2, STARTUP, SOUND, UI, COCKPIT), and that copy
+  is the stock one. GAME.POD has none: CP3 rewrites it in place, adding converted tracks (CASTLE
+  from MTM1, the DRAG strips), so the MTM2 level tests read only the retail tracks in it.
+*/
+const MTM2_RETAIL_PODS = [
+  "ALASKA", "AZTEC", "BAJA", "COCKPIT", "CRAZY98", "GAME", "JUNK", "MAIN", "MUSIC", "OUTBACK", "ROCKQRY", "SNAKE",
+  "SOUND", "STARTUP", "SUMMIT1", "SUMMIT2", "SUMMIT3", "TPARK", "TRUCK2", "UI",
+];
+const MTM2_RETAIL_TRACKS = new Set([
+  "ALASKA", "AZTEC", "BAJA", "CRAZY98", "GRAVEY", "JUNK", "MAIN", "AUSSIE", "ROCKQRY", "SNAKE", "WAR", "SUMMIT1",
+  "SUMMIT2", "SUMMIT3", "TPARK",
+].map((t) => `${t}.SIT`));
+const isRetailMtm2Track = (title: string) => MTM2_RETAIL_TRACKS.has(title.toUpperCase());
+
+/** The file names of a game's stock archives in its folder (see above); empty without the folder. */
+function stockPodNames(game: string): string[] {
+  const folder = join(GAMES, game);
+  if (!existsSync(folder)) return [];
+  const names = readdirSync(folder).filter((n) => /\.pod$/i.test(n));
+  if (game !== "mtm2") return names;
+  const byUpper = new Map(names.map((n) => [n.toUpperCase(), n]));
+  return MTM2_RETAIL_PODS.map((stem) => byUpper.get(`${stem}.POD.OLD.POD`) ?? byUpper.get(`${stem}.POD`))
+    .filter((n): n is string => n !== undefined);
+}
+
 const nocturne = stock("nocturne");
 test("every understood stock Nocturne asset parses", { skip: nocturne.skip }, () => {
   const readers: Record<string, (bytes: Uint8Array, name: string) => unknown> = {
@@ -120,10 +148,10 @@ test("MTM2 stock courses are straights, three courses per track", { skip: mtm2Fo
   };
   const seen: Record<string, string> = {};
   const sonic: string[] = [];
-  for (const name of readdirSync(mtm2Folder.path).filter((n) => /\.pod$/i.test(n))) {
+  for (const name of stockPodNames("mtm2")) {
     const bytes = new Uint8Array(readFileSync(join(mtm2Folder.path, name)));
     const pod = parsePod(bytes);
-    for (const entry of pod.entries.filter((e) => e.title.endsWith(".SIT"))) {
+    for (const entry of pod.entries.filter((e) => isRetailMtm2Track(e.title))) {
       const sit = parseMtmSit(readPodEntry(bytes, entry), entry.title);
       if (sit.sonicTrack) sonic.push(entry.title);
       const courses = [sit.primaryCourse!, ...sit.extendedCourses];
@@ -148,7 +176,7 @@ test("MTM2 stock courses are straights, three courses per track", { skip: mtm2Fo
 */
 test("MTM2 CLR grids, ground boxes, TTY and ANI files write back what they read", { skip: mtm2Folder.skip }, () => {
   const counts = { clr: 0, boxes: 0, tty: 0, ani: 0 };
-  for (const name of readdirSync(mtm2Folder.path).filter((n) => /\.pod$/i.test(n))) {
+  for (const name of stockPodNames("mtm2")) {
     const bytes = new Uint8Array(readFileSync(join(mtm2Folder.path, name)));
     let pod;
     try { pod = parsePod(bytes); } catch { continue; }
@@ -187,7 +215,7 @@ test("MTM2 CLR grids, ground boxes, TTY and ANI files write back what they read"
 */
 test("MTM2 stock SITs read back the same after mtm2SitFromParsed and writeMtm2Sit", { skip: mtm2Folder.skip }, () => {
   let count = 0;
-  for (const name of readdirSync(mtm2Folder.path).filter((n) => /\.pod$/i.test(n))) {
+  for (const name of stockPodNames("mtm2")) {
     const bytes = new Uint8Array(readFileSync(join(mtm2Folder.path, name)));
     let pod;
     try { pod = parsePod(bytes); } catch { continue; }
@@ -203,7 +231,7 @@ test("MTM2 stock SITs read back the same after mtm2SitFromParsed and writeMtm2Si
 });
 
 test("MTM2 terrain rows follow z: stock objects sit closer to the ground that way", { skip: mtm2Folder.skip }, () => {
-  const pods = readdirSync(mtm2Folder.path).filter((n) => /\.pod$/i.test(n)).map((n) => {
+  const pods = stockPodNames("mtm2").map((n) => {
     const bytes = new Uint8Array(readFileSync(join(mtm2Folder.path, n)));
     return { bytes, pod: parsePod(bytes) };
   });
@@ -213,7 +241,7 @@ test("MTM2 terrain rows follow z: stock objects sit closer to the ground that wa
   };
   let tracks = 0;
   for (const { bytes, pod } of pods) {
-    for (const e of pod.entries.filter((x) => x.title.endsWith(".SIT"))) {
+    for (const e of pod.entries.filter((x) => isRetailMtm2Track(x.title))) {
       const sit = parseMtmSit(readPodEntry(bytes, e), e.title);
       const placed = sit.boxes.filter((b) => b.positionFt && b.type !== 99);
       if (placed.length < 100) continue;
@@ -235,7 +263,7 @@ test("MTM2 terrain rows follow z: stock objects sit closer to the ground that wa
 
 test("MTM2 stock sound, sun, message and cockpit files read", { skip: mtm2Folder.skip }, () => {
   const seen: Record<string, string> = {};
-  for (const name of readdirSync(mtm2Folder.path).filter((n) => /\.pod$/i.test(n))) {
+  for (const name of stockPodNames("mtm2")) {
     const bytes = new Uint8Array(readFileSync(join(mtm2Folder.path, name)));
     for (const e of parsePod(bytes).entries) {
       const b = () => readPodEntry(bytes, e);
@@ -277,10 +305,10 @@ test("MTM2 stock sound, sun, message and cockpit files read", { skip: mtm2Folder
 
 test("MTM2 stock courses build into closed straight-arc loops", { skip: mtm2Folder.skip }, () => {
   const radii: number[] = [];
-  for (const name of readdirSync(mtm2Folder.path).filter((n) => /\.pod$/i.test(n))) {
+  for (const name of stockPodNames("mtm2")) {
     const bytes = new Uint8Array(readFileSync(join(mtm2Folder.path, name)));
     const pod = parsePod(bytes);
-    for (const entry of pod.entries.filter((e) => e.title.endsWith(".SIT"))) {
+    for (const entry of pod.entries.filter((e) => isRetailMtm2Track(e.title))) {
       const sit = parseMtmSit(readPodEntry(bytes, entry), entry.title);
       [sit.primaryCourse!, ...sit.extendedCourses].forEach((c, ci) => {
         const course = buildCourse(c.segments, () => 0);
@@ -308,7 +336,7 @@ test("MTM2 stock courses build into closed straight-arc loops", { skip: mtm2Fold
   assert.ok(median > 127 && median < 131, `median radius ${median}`);
 });
 
-const truck2 = stock("mtm2/TRUCK2.POD");
+const truck2 = stock(`mtm2/${stockPodNames("mtm2").find((n) => /^TRUCK2\./i.test(n)) ?? "TRUCK2.POD"}`);
 test("MTM2 TRUCK2.POD", { skip: truck2.skip }, () => {
   const bytes = new Uint8Array(readFileSync(truck2.path));
   const pod = parsePod(bytes);
@@ -518,7 +546,7 @@ test("every stock POD parses", { skip: existsSync(GAMES) ? false : `no ${GAMES}`
   for (const game of Object.keys(expected)) {
     const folder = join(GAMES, game);
     if (!existsSync(folder)) continue;
-    for (const name of readdirSync(folder).filter((n) => /\.pod$/i.test(n))) {
+    for (const name of stockPodNames(game)) {
       const bytes = new Uint8Array(readFileSync(join(folder, name)));
       const pod = parsePod(bytes);
       assert.equal(pod.format, expected[game], `${game}/${name}`);
@@ -541,7 +569,7 @@ test("every stock POD1 directory rebuilds byte for byte", { skip: existsSync(GAM
   for (const game of ["mtm1", "mtm2", "cpr", "tv", "tf", "hb"]) {
     const folder = join(GAMES, game);
     if (!existsSync(folder)) continue;
-    for (const name of readdirSync(folder).filter((n) => /\.pod$/i.test(n))) {
+    for (const name of stockPodNames(game)) {
       const bytes = new Uint8Array(readFileSync(join(folder, name)));
       const pod = parsePod(bytes);
       const directory = buildPod1Directory(pod.comment, pod1DirectoryEntries(pod.entries));
@@ -562,7 +590,7 @@ test("every stock POD2 verifies and has a decodable audit trail", { skip: exists
   for (const game of ["evo1", "evo2"]) {
     const folder = join(GAMES, game);
     if (!existsSync(folder)) continue;
-    for (const name of readdirSync(folder).filter((n) => /\.pod$/i.test(n))) {
+    for (const name of stockPodNames(game)) {
       const bytes = new Uint8Array(readFileSync(join(folder, name)));
       const pod = parsePod(bytes);
       const report = verifyPodChecksums(bytes, pod);
@@ -590,7 +618,7 @@ test("every stock POD2 rebuilds byte for byte", { skip: existsSync(GAMES) ? fals
   for (const game of ["evo1", "evo2"]) {
     const folder = join(GAMES, game);
     if (!existsSync(folder)) continue;
-    for (const name of readdirSync(folder).filter((n) => /\.pod$/i.test(n))) {
+    for (const name of stockPodNames(game)) {
       const bytes = new Uint8Array(readFileSync(join(folder, name)));
       const pod = parsePod(bytes);
       const trail = bytes.subarray(bytes.length - pod.auditCount! * POD2_AUDIT_RECORD_SIZE);
@@ -613,7 +641,7 @@ test("every stock palette is 8-bit and every stock texture decodes", { skip: exi
   for (const [game, family] of [["mtm1", "classic"], ["mtm2", "classic"], ["cpr", "classic"], ["tv", "classic"], ["tf", "classic"], ["hb", "classic"], ["evo1", "evo"], ["evo2", "evo"]] as const) {
     const folder = join(GAMES, game);
     if (!existsSync(folder)) continue;
-    for (const name of readdirSync(folder).filter((n) => /\.pod$/i.test(n))) {
+    for (const name of stockPodNames(game)) {
       const bytes = new Uint8Array(readFileSync(join(folder, name)));
       const pod = parsePod(bytes);
       for (const entry of findPodEntriesByExtension(pod, ".ACT")) {
@@ -646,7 +674,7 @@ test("every stock 4x4 Evolution file parses", { skip: existsSync(GAMES) ? false 
   for (const game of ["evo1", "evo2"]) {
     const folder = join(GAMES, game);
     if (!existsSync(folder)) continue;
-    for (const name of readdirSync(folder).filter((n) => /\.pod$/i.test(n))) {
+    for (const name of stockPodNames(game)) {
       const bytes = new Uint8Array(readFileSync(join(folder, name)));
       const pod = parsePod(bytes);
       for (const entry of pod.entries) {
@@ -677,7 +705,7 @@ test("every stock truck/car manifest and CPR .CMD parses", { skip: existsSync(GA
   for (const game of ["mtm1", "mtm2", "cpr", "evo1", "evo2"]) {
     const folder = join(GAMES, game);
     if (!existsSync(folder)) continue;
-    for (const name of readdirSync(folder).filter((n) => /\.pod$/i.test(n))) {
+    for (const name of stockPodNames(game)) {
       const bytes = new Uint8Array(readFileSync(join(folder, name)));
       const pod = parsePod(bytes);
       for (const entry of pod.entries) {
@@ -706,7 +734,7 @@ test("every stock .BIN walks cleanly", { skip: existsSync(GAMES) ? false : `no $
   for (const game of ["mtm1", "mtm2", "cpr", "tv", "tf", "hb"]) {
     const folder = join(GAMES, game);
     if (!existsSync(folder)) continue;
-    for (const name of readdirSync(folder).filter((n) => /\.pod$/i.test(n))) {
+    for (const name of stockPodNames(game)) {
       const bytes = new Uint8Array(readFileSync(join(folder, name)));
       const pod = parsePod(bytes);
       for (const entry of pod.entries.filter((e) => e.title.endsWith(".BIN"))) {
@@ -734,7 +762,7 @@ test("every stock level file parses", { skip: existsSync(GAMES) ? false : `no ${
   for (const game of ["mtm1", "mtm2", "cpr", "tv", "tf", "hb"]) {
     const folder = join(GAMES, game);
     if (!existsSync(folder)) continue;
-    for (const name of readdirSync(folder).filter((n) => /\.pod$/i.test(n))) {
+    for (const name of stockPodNames(game)) {
       const bytes = new Uint8Array(readFileSync(join(folder, name)));
       const pod = parsePod(bytes);
       const read = (title: string | null) => {
@@ -744,7 +772,7 @@ test("every stock level file parses", { skip: existsSync(GAMES) ? false : `no ${
       };
       for (const entry of pod.entries) {
         const where = `${game}/${name}:${entry.name}`;
-        if (sitOrigin[game] && /\.SI[T2]$/.test(entry.title)) {
+        if (sitOrigin[game] && /\.SI[T2]$/.test(entry.title) && (game !== "mtm2" || isRetailMtm2Track(entry.title))) {
           assert.equal(parseMtmSit(readPodEntry(bytes, entry), entry.title).origin, sitOrigin[game], where);
           counts.sit++;
         }
