@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createTerrain } from "../src/sim/mtm2/world/terrain.ts";
 import {
-  createSurfaceMap, cutFactor, surfaceDragDensity, surfaceMu, surfaceSinkFt, surfaceType,
+  createGroundBoxTops, createSurfaceMap, cutFactor, groundBoxWordAt, surfaceDragDensity, surfaceMu, surfaceSinkFt, surfaceType,
   terrainSurfaceValue, textureTypeValues, tireMu,
 } from "../src/sim/mtm2/world/surface.ts";
 import { fixedSin, waterLevelFt } from "../src/sim/mtm2/world/water.ts";
@@ -102,4 +102,21 @@ test("water level: the LVL value is half feet; it bobs 0.25 ft over 8 s, still i
   const l = waterLevelFt(135, 1)!;
   near(l * 256, Math.round(l * 256));
   near(l, 67.5 + 0.25 * Math.SQRT1_2, 1 / 128);
+});
+
+// MONSTER.EXE 0x502210: a cell's ground box is the point's where its bottom is below the point (a box overhead, a bridge
+// over water, is not), and on a cell's exact west or south edge the neighbour across it with the higher top is taken.
+test("a ground box is the point's where its bottom is below it", () => {
+  // 2 x 2 cells: cell 0 a box 200..220 ft (texture word 1), cell 1 a box 0..4 ft (word 2), the rest none.
+  const cl0 = new Uint8Array(4 * 12);
+  cl0[8] = 1;
+  cl0[12 + 8] = 2;
+  const boxes = createGroundBoxTops([100, 0, 0, 0], [110, 2, 0, 0], cl0, 2, 0, 2)!;
+  assert.equal(groundBoxWordAt(boxes, 1, 230, 1), 1, "on top");
+  assert.equal(groundBoxWordAt(boxes, 1, 210, 1), 1, "inside");
+  assert.equal(groundBoxWordAt(boxes, 1, 21, 1), null, "under it");
+  assert.equal(groundBoxWordAt(boxes, 33, 21, 1), 2, "over a box below the ground");
+  assert.equal(groundBoxWordAt(boxes, 1, 230, 33), null, "no box");
+  assert.equal(groundBoxWordAt(boxes, 32, 230, 1), 1, "on the edge, the higher neighbour");
+  assert.equal(createGroundBoxTops([0, 0, 0, 0], [0, 0, 0, 0], null, 2), null);
 });

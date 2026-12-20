@@ -13,7 +13,8 @@
     past the table, in memory nothing writes, which reads 0. Ground at 0 is Default (0) whatever its
     texture, with water over it or not: full grip, no sinking, no water drag.
     Monster Truck Madness 1 has no such rules (`deepWater` false): water is what the texture says.
-  - Inside a ground box, the box's top texture is used, with no water rule (callers pass it).
+  - In a cell with a ground box (`.RA0` and `.RA1` differ) whose bottom is below the point, the box's top texture
+    (`.CL0` face 4) is used, with no water rule (`0x502210`; a box overhead is not the point's).
 */
 import {
   AIR_DENSITY, CUT_FACTORS, DEEP_WATER_TYPE, FROZEN_WATER_TYPE, SURFACE_MU, TERRAIN_CELLS,
@@ -61,10 +62,68 @@ export function textureWordValue(map: Mtm2SurfaceMap, word: number): number {
  * The terrain's type value at (x, z): the cell texture, or water below the level. `waterLevelFt`
  * null is treated as the game's level 0.
  */
+/**
+ * The level's ground boxes as the surface lookup reads them (MTM2_PHYSICS.md 2.3 and 2.5, MONSTER.EXE `0x502210`): each
+ * cell's box bottom and top in 1/64 ft (the game's `.RA0`/`.RA1` in memory), and its top face's texture word (`.CL0`
+ * face 4, texture index in bits 0-11). A cell has a box where its heights differ.
+ */
+export interface GroundBoxTops {
+  cells: number;
+  bottom: Int32Array;
+  top: Int32Array;
+  words: Uint16Array;
+}
+
+/**
+ * The ground boxes from the level's height grids (`ra0`, `ra1`: 8-bit bytes or version 6 16-bit values, each `stepFt`
+ * feet over `baseFt`) and its `.CL0`, wide (12 bytes a cell: six 2-byte words) or narrow (6 bytes a cell: one texture
+ * index a face); without it the boxes take texture 0. Null without a box.
+ */
+export function createGroundBoxTops(
+  ra0: ArrayLike<number>, ra1: ArrayLike<number>, cl0: Uint8Array | null, cells: number, baseFt = 0, stepFt = 2,
+): GroundBoxTops | null {
+  const n = cells * cells;
+  if (ra0.length < n || ra1.length < n) return null;
+  let any = false;
+  for (let i = 0; i < n && !any; i++) any = ra0[i] !== ra1[i];
+  if (!any) return null;
+  const wide = !!cl0 && cl0.length >= n * 12;
+  const narrow = !wide && !!cl0 && cl0.length === n * 6;
+  const at = (v: number) => Math.round((baseFt + v * stepFt) * 64);
+  const bottom = new Int32Array(n), top = new Int32Array(n), words = new Uint16Array(n);
+  for (let i = 0; i < n; i++) {
+    bottom[i] = at(ra0[i]!);
+    top[i] = at(ra1[i]!);
+    words[i] = wide ? cl0![i * 12 + 8]! | (cl0![i * 12 + 9]! << 8) : narrow ? cl0![i * 6 + 4]! : 0;
+  }
+  return { cells, bottom, top, words };
+}
+
+/**
+ * `0x502210`'s ground box at the point (x, y, z): the cell under it (on a cell's exact west or south edge, the
+ * neighbour across it where that one's top is higher), when it has a box whose bottom is below the point. The box's
+ * top texture word, or null. A box over the point (a bridge over water) is not the point's.
+ */
+export function groundBoxWordAt(boxes: GroundBoxTops, x: number, y: number, z: number): number | null {
+  const n = boxes.cells, m = n - 1;
+  const fx = (x * 256) | 0, fz = (z * 256) | 0;
+  let col = (fx >> 13) & m, row = (fz >> 13) & m;
+  const top = (c: number, r: number) => boxes.top[r * n + c]!;
+  if (col << 13 === fx && top((col - 1) & m, row) > top(col, row)) col = (col - 1) & m;
+  if (row << 13 === fz && top(col, (row - 1) & m) > top(col, row)) row = (row - 1) & m;
+  const i = row * n + col;
+  const fy = (y * 256) | 0;
+  return boxes.bottom[i]! < Math.trunc(fy / 4) && boxes.bottom[i] !== boxes.top[i] ? boxes.words[i]! : null;
+}
+
 export function terrainSurfaceValue(
   terrain: Mtm2Terrain, map: Mtm2SurfaceMap, x: number, z: number, waterLevelFt: number | null, snow = false, deepWater = true,
-  pointY: number | null = null,
+  pointY: number | null = null, groundBoxes: { boxes: GroundBoxTops; y: number } | null = null,
 ): number {
+  if (groundBoxes) {
+    const word = groundBoxWordAt(groundBoxes.boxes, x, groundBoxes.y, z);
+    if (word !== null) return textureWordValue(map, word);
+  }
   if (deepWater) {
     const height = terrainHeightAt(terrain, x, z);
     // A Community Patch 4 lake tile is deep water below the lake's surface (FUN_140203ed0, CP4_EXE_ANALYSIS.md 2).

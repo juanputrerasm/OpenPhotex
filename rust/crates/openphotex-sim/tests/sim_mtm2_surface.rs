@@ -31,7 +31,7 @@ fn terrain_surface_the_cells_clr_texture_then_water_at_or_below_the_level() {
     let (terrain, mut clr) = level(5, 0xc001); // 10 ft; texture 1, rotation bits set
     clr[3 * 256 + 7] = 2;
     let map = create_surface_map(clr, vec![100, 712, 300], 256).unwrap();
-    let v = |t: &Mtm2Terrain, m: &Mtm2SurfaceMap, x, z, w, snow| terrain_surface_value(t, m, x, z, w, snow, true, None);
+    let v = |t: &Mtm2Terrain, m: &Mtm2SurfaceMap, x, z, w, snow| terrain_surface_value(t, m, x, z, w, snow, true, None, None);
     assert_eq!(v(&terrain, &map, 1.0, 1.0, None, false), 712);
     assert_eq!(v(&terrain, &map, 7.0 * 32.0 + 1.0, 3.0 * 32.0 + 1.0, None, false), 300);
     assert_eq!(v(&terrain, &map, 1.0, 1.0, Some(9.5), false), 712);
@@ -109,4 +109,25 @@ fn water_level_the_lvl_value_is_half_feet_it_bobs_0_25_ft_over_8_s_still_in_snow
     let l = water_level_ft(Some(135.0), 1.0, false).unwrap();
     near(l * 256.0, js_round(l * 256.0), 1e-9);
     near(l, 67.5 + 0.25 * std::f64::consts::FRAC_1_SQRT_2, 1.0 / 128.0);
+}
+
+// MONSTER.EXE 0x502210: a cell's ground box is the point's where its bottom is below the point (a box overhead, a bridge
+// over water, is not), and on a cell's exact west or south edge the neighbour across it with the higher top is taken.
+#[test]
+fn a_ground_box_is_the_points_where_its_bottom_is_below_it() {
+    // 2 x 2 cells: cell 0 a box 200..220 ft (texture word 1), cell 1 a box 0..4 ft (word 2), the rest none.
+    let ra0 = [100u16, 0, 0, 0];
+    let ra1 = [110u16, 2, 0, 0];
+    let mut cl0 = vec![0u8; 4 * 12];
+    cl0[8] = 1;
+    cl0[12 + 8] = 2;
+    let boxes = GroundBoxTops::new(&ra0, &ra1, Some(&cl0), 2, 0.0, 2.0).unwrap();
+    assert_eq!(boxes.word_at(1.0, 230.0, 1.0), Some(1), "on top");
+    assert_eq!(boxes.word_at(1.0, 210.0, 1.0), Some(1), "inside");
+    assert_eq!(boxes.word_at(1.0, 21.0, 1.0), None, "under it");
+    assert_eq!(boxes.word_at(33.0, 21.0, 1.0), Some(2), "over a box below the ground");
+    assert_eq!(boxes.word_at(1.0, 230.0, 33.0), None, "no box");
+    // x exactly on the edge between cells 0 and 1 (32 ft): cell 1's west neighbour, cell 0, has the higher top.
+    assert_eq!(boxes.word_at(32.0, 230.0, 1.0), Some(1));
+    assert_eq!(GroundBoxTops::new(&[0; 4], &[0; 4], None, 2, 0.0, 2.0), None);
 }

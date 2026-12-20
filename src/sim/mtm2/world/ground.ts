@@ -12,7 +12,7 @@ import type { Vec3 } from "../math.ts";
 import { rampHeightAt, type SimRamp } from "../collide/ramp.ts";
 import { groundHeightAt, groundNormalAt, terrainWaterLevelAt, terrainWorldFt, type Mtm2Terrain } from "./terrain.ts";
 import { MTM2_RULES, weatherGrip, type Mtm2Rules } from "../constants.ts";
-import { terrainSurfaceValue, type Mtm2SurfaceMap } from "./surface.ts";
+import { terrainSurfaceValue, type GroundBoxTops, type Mtm2SurfaceMap } from "./surface.ts";
 
 export interface Mtm2Ground {
   /** Ground height in feet under (x, z). */
@@ -38,6 +38,8 @@ export interface Mtm2Ground {
   rules?: Mtm2Rules;
   /** W, the world's side in feet (8192, or 32 N in a track format version 6 world); 8192 when absent. */
   worldFt?: number;
+  /** The level's ground boxes for `surface` (surface.ts `createGroundBoxTops`); none when absent. */
+  groundBoxes?: GroundBoxTops | null;
 }
 
 /** The grip factor of the ground's weather under its rules. */
@@ -62,7 +64,7 @@ export function createTerrainGround(
     },
     normal: (x, z, out) => groundNormalAt(terrain, x, z, out, snow),
     surface: (x, y, z) => (surface
-      ? terrainSurfaceValue(terrain, surface, x, z, g.waterLevelFt, snow, rules.deepWater, rules.surfaceAtPoint ? y : null)
+      ? terrainSurfaceValue(terrain, surface, x, z, g.waterLevelFt, snow, rules.deepWater, rules.surfaceAtPoint ? y : null, g.groundBoxes ? { boxes: g.groundBoxes, y } : null)
       : 200),
     waterLevelFt,
     waterLevelAt: terrain.lakes ? (x, z) => terrainWaterLevelAt(terrain, x, z, g.waterLevelFt) : undefined,
