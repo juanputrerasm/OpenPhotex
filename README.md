@@ -53,6 +53,7 @@ Details: [docs/BIN.md](docs/BIN.md), [docs/EVO.md](docs/EVO.md), [docs/TRUCKS.md
 | Format | Games | Contents | Example |
 |---|---|---|---|
 | `.TRK` (truck) | MTM1, MTM2, MTM2.1 | Truck manifest: models, wheels, scrape points, lights | `openphotex read TRUCK2.POD TRUCK/BIGFOOT.TRK` |
+| `.TR2` (truck) | MTM2.2 | Destructible truck: a `.TRK` whose body is a frame and up to 16 parts | `openphotex read CRUSHER.POD CRUSHER.TR2` |
 | `.TRK` (vehicle) | 4x4 Evolution 1 and 2 | Vehicle manifest with specs and paint schemes | `openphotex read TRUCK.POD AJWS.TRK` |
 | `.CAR` | CPR | Car manifest | `openphotex read RACECAR.POD AARACE1.CAR` |
 
@@ -168,6 +169,7 @@ The writers are library functions; the command line does not write game files. E
 | MTM2 `.LTE` light grid and ground-box grids | `buildMtm2Lte`, `emptyGroundBoxGrids` |
 | MTM2 level palette and `FOG\<track>.MAP` | `mtm2LevelPalette`, `buildFogMap` |
 | MTM2 2.1 truck `.TRK` | `writeMtm2Trk` |
+| MTM2.2 destructible truck `.TR2` | `writeMtm2Tr2` |
 
 Details: [docs/BIN.md](docs/BIN.md), [docs/RAW_ACT.md](docs/RAW_ACT.md), [docs/LEVELS.md](docs/LEVELS.md), [docs/TRUCKS.md](docs/TRUCKS.md).
 
@@ -218,7 +220,7 @@ The core is environment-neutral. It takes a `Uint8Array` or `ArrayBuffer` and re
 | `parseSmf(bytes, name)` | An `.SMF` model in Evo's own axes (Y up) and the file's winding: groups with every animation frame as `Float64Array`s, indexed faces, and verbatim material fields. `smfTextureReference` normalizes a texture field. |
 | `parseEvoTrk(bytes, name)` | A v6/v7 vehicle manifest: wheel anchors, scrape points, lights, paint schemes, counted lists and every other field (`specs`, `rawValues`, `fieldOrder`). `truckManifestLines` prepares any truck manifest's lines. |
 | `parseBin(bytes)` | A `.BIN` model as the file states it: raw vertex words, faces in file order with the texture, colour and material in force for each, decoded materials, or an animated model's frame names. `MRGL`, `MRGLMAT`, `MRGLMAT2`, `BIN_GEOMETRY_DIVISOR` and friends name the constants. |
-| `parseTruckManifest(bytes)` | Any truck or car manifest, as `{ kind, manifest }` with `kind` `mtm`, `cpr-car` or `evo`. `detectTruckManifest`, `parseMtmTrkLines` and `parseCprCarLines` are the parts. |
+| `parseTruckManifest(bytes, name)` | Any truck or car manifest, as `{ kind, manifest }` with `kind` `mtm`, `cpr-car` or `evo`. `detectTruckManifest`, `parseMtmTrkLines` and `parseCprCarLines` are the parts. `findTruckManifests` lists an archive's, and `mtmPartZones`, `mtmPartPivot` and `mtmHingePoint` place an MTM2.2 truck's destructible parts ([docs/TRUCKS.md](docs/TRUCKS.md)). |
 | `parseCprCmd(bytes, name)` | A CPR `.CMD` car model: parts with their raw fixed-point vertices, normals and faces. `CMD_POSITION_SCALE`, `CMD_NORMAL_SCALE` and `CMD_UV_SCALE` convert them; `cmdWingPackages` and `cmdFaceTriangles` hold the aero-package and quad-split rules. |
 | `parseDfm`, `parseSkl`, `parseKfm`, `parseCth` | Nocturne character meshes, skeleton animations, morph models and cloth definitions. |
 | `parseNocturneSet`, `parseNocturneGeo`, `parseNocturneFog` | Nocturne pre-rendered scene manifests, collision grids and per-camera fog data. |
@@ -235,7 +237,7 @@ The core is environment-neutral. It takes a `Uint8Array` or `ArrayBuffer` and re
 | `parseEvoAiLine`, `lapRuns`, `evoHeightAt` | 4x4 Evolution AI lines, the course runs that make a lap, and terrain sampling. |
 | `paletteCandidates`, `bundledPalette` | Which `.ACT` a texture should use, ranked, and the four stock METALCR2 and VGA palettes. |
 | `parseFlyScf`, `parseFlySceneryObjects`, `parseFlyQuadrant`, `parseFlyBsp`, `flyTileAt` | Fly! scenery manifests, object placements, terrain quadrants, structures and the globe tile grid. |
-| `writeBin`, `encodeRawTexture`, `writeMtm2Sit`, `writeMtm2Lvl`, `writeMtm2Trk`, `buildMtm2Lte`, `mtm2LevelPalette`, `buildFogMap` | The writers listed under [Writers](#writers). |
+| `writeBin`, `encodeRawTexture`, `writeMtm2Sit`, `writeMtm2Lvl`, `writeMtm2Trk`, `writeMtm2Tr2`, `buildMtm2Lte`, `mtm2LevelPalette`, `buildFogMap` | The writers listed under [Writers](#writers). |
 | `isPng`, `decodePngSamples` | A PNG's samples without a canvas: palette images at 1, 2, 4 and 8 bits (with `PLTE` and `tRNS`), grey at 1 to 16 bits and RGB, through a portable inflate. Height PNGs stay 8 or 16-bit. |
 | `decodeTiff(bytes, name)` | An Evo 2 `.TIF` as RGBA, with `kind` `palette` (diffuse art) or `rgb` (`_BUMP` normal maps). |
 | `PodFormatError` | Has `.code` (`TOO_SMALL`, `BAD_ENTRY_COUNT`, `DIRECTORY_OUT_OF_BOUNDS`, `BAD_ENTRY_NAME`, `ENTRY_OUT_OF_BOUNDS`) and `.entryIndex`. |

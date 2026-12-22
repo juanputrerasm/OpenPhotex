@@ -7,10 +7,13 @@
     2. A CPR car opens with "truckName" like an MTM1 truck, but carries a helmet or pace-car
        label no truck has.
     3. MTM2 opens with an "MTM2..." header; MTM1 with the bare "truckName" label.
+
+  A .TR2 is only ever MTM2.2, so its name settles it before any of them.
 */
 import { truckManifestLines } from "./common.ts";
 import { isCprCarLines, parseCprCarLines, type CprCar } from "./cpr-car.ts";
 import { parseMtmTrkLines, type MtmTrk } from "./mtm-trk.ts";
+import { isTr2Name } from "./tr2.ts";
 import { isEvoTrkLines, parseEvoTrkLines, type EvoTrk } from "../evo/trk.ts";
 
 export type TruckManifestKind = "evo" | "cpr-car" | "mtm";
@@ -27,11 +30,11 @@ export function detectTruckManifest(lines: readonly string[]): TruckManifestKind
   return "mtm";
 }
 
-/** Parse any truck or car manifest, whichever dialect it is. */
-export function parseTruckManifest(input: Uint8Array | string, sourceName = "manifest"): TruckManifest {
+/** Parse any truck or car manifest, whichever dialect it is. A `.TR2` that is not MTM2.2 throws. */
+export function parseTruckManifest(input: Uint8Array | string, sourceName?: string): TruckManifest {
   const lines = truckManifestLines(input);
-  const kind = detectTruckManifest(lines);
-  if (kind === "evo") return { kind, manifest: parseEvoTrkLines(lines, sourceName) };
+  const kind = isTr2Name(sourceName ?? "") ? "mtm" : detectTruckManifest(lines);
+  if (kind === "evo") return { kind, manifest: parseEvoTrkLines(lines, sourceName ?? "manifest") };
   if (kind === "cpr-car") return { kind, manifest: parseCprCarLines(lines) };
-  return { kind, manifest: parseMtmTrkLines(lines) };
+  return { kind, manifest: parseMtmTrkLines(lines, sourceName) };
 }

@@ -51,6 +51,10 @@ export type { EvoPart } from "./evo/parts.ts";
 export type { Vec3 } from "./truck/common.ts";
 export { parseMtmTrkLines, mtmTrkCockpit, MTM_WHEEL_KEYS } from "./truck/mtm-trk.ts";
 export type { MtmTrk, MtmTrkLight, MtmTrkDialect } from "./truck/mtm-trk.ts";
+export {
+  findTruckManifests, isTr2Name, mtmHingePoint, mtmPartPivot, mtmPartZones, MTM_MAX_PARTS, MTM_ZONE_RADII,
+} from "./truck/tr2.ts";
+export type { MtmTrkPart, MtmPartBox } from "./truck/tr2.ts";
 export { isCprCarLines, parseCprCarLines, CPR_WHEEL_KEYS_IN_FILE_ORDER } from "./truck/cpr-car.ts";
 export type { CprCar } from "./truck/cpr-car.ts";
 export { detectTruckManifest, parseTruckManifest } from "./truck/manifest.ts";
@@ -146,7 +150,7 @@ export {
   MTM2_PALETTE_WHITE_INDEX, MTM2_PALETTE_FIRST_AUTHORED, MTM2_PALETTE_AUTHORED_COUNT, mtm2LevelPalette, buildFogMap,
 } from "./mtm/level-palette.ts";
 export {
-  writeMtm2Sit, writeMtm2Lvl, writeTexList, writeTty, writeEmptyList, emptyGroundBoxGrids, buildMtm2Lte, writeMtm2Trk,
+  writeMtm2Sit, writeMtm2Lvl, writeTexList, writeTty, writeEmptyList, emptyGroundBoxGrids, buildMtm2Lte, writeMtm2Trk, writeMtm2Tr2,
   sitTruckLines, replaceSitVehicles, mtm2SitFromParsed,
 } from "./mtm/write.ts";
 export { MTM2_SAVED_GAME_HEADER, MTM2_SAVED_GAME_SI3, MTM2_SAVED_GAME_CPX, parseMtm2SavedGame, writeMtm2SavedGame } from "./mtm/saved-game.ts";
@@ -214,7 +218,7 @@ export type { PngSamples } from "./texture/png.ts";
 export { inflateRaw, inflateZlib } from "./texture/inflate.ts";
 export type {
   SitValue, SitTriple, Mtm2Sit, Mtm2SitTruck, Mtm2SitTruckState, Mtm2SitBox, Mtm2SitRamp, Mtm2SitTopCrush, Mtm2SitStadium, Mtm2SitCourseSegment,
-  Mtm2Lvl, Mtm2Trk, Mtm2TrkLight,
+  Mtm2Lvl, Mtm2Trk, Mtm2TrkLight, Mtm2Tr2, Mtm2TrkPart,
 } from "./mtm/write.ts";
 export { parseFlyTagged, flyTag, flyTags, parseFlyAngle } from "./fly/tagged.ts";
 export type { FlyTag } from "./fly/tagged.ts";
@@ -277,7 +281,7 @@ export { PodFormatError } from "./errors.ts";
 export type { PodErrorCode } from "./errors.ts";
 
 /** The library version, as published in package.json. */
-export const VERSION = "1.7.6";
+export const VERSION = "1.7.7";
 export { parseMtmPlayerPro, writeMtmPlayerPro, newMtmDriver, PLAYER_PRO_VERSION } from "./mtm/player-pro.ts";
 export type { MtmDriver, MtmPlayerPro } from "./mtm/player-pro.ts";
 export { parseMtmHighScores, writeMtmHighScores, decipherHighScores, encipherHighScores, HIGH_SCORES_FILE } from "./mtm/high-scores.ts";

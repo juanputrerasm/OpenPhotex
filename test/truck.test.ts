@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   cmdFaceTriangles, cmdWingPackages, detectTruckManifest, parseCprCarLines, parseCprCmd, parseMtmTrkLines,
   parseTruckManifest, truckManifestLines, MTM_WHEEL_KEYS,
+  findTruckManifests, mtmHingePoint, mtmPartPivot, mtmPartZones, MTM_MAX_PARTS,
 } from "../src/index.ts";
 
 const lines = (...l: string[]) => truckManifestLines(l.join("\r\n"));
@@ -113,4 +114,73 @@ test("CMD: refusals name the line", () => {
   assert.throws(() => parseCprCmd("name\r\nX\r\nlowDetailName", "A.CMD"), /Missing low-detail model name/);
   assert.throws(() => parseCprCmd(CMD.replace("3,0,16711680", "9,0,16711680"), "B.CMD"), /Invalid vertex index 9 in part BODY near line/);
   assert.throws(() => parseCprCmd(CMD.replace("41,3", "41,2"), "C.CMD"), /Invalid corner count 2/);
+});
+
+const tr2 = [
+  "MTM2.2 truckName", "Crusher", "truckModelBaseName", "frame",
+  "truckPartModelBaseName", "hood", "partPivot", "0,2.6,3.2", "partHinge", "1,0,0,-1.1", "partZones", "3, 4,4,99", "partLights", "0,1",
+  "truckPartModelBaseName", "bar.bin", "partOffset", "0,4.9,-0.5", "partFuture", "7",
+  "tireModelBaseName", "tire", "partZones", "5", "Wave File", "a.wav", "b.wav",
+  "truckPartModelBaseName", "late", "superiorAxlebarOffset", "1,2,3",
+];
+
+test("MTM2.2: part blocks with their keys and defaults, ended by the first other label", () => {
+  const trk = parseMtmTrkLines(lines(...tr2), "TRUCK/X.TR2");
+  assert.equal(trk.dialect, "MTM2.2");
+  assert.equal(trk.truckModelBaseName, "frame");
+  assert.deepEqual(trk.parts, [
+    { modelBaseName: "hood", offset: { x: 0, y: 0, z: 0 }, pivot: { x: 0, y: 2.6, z: 3.2 }, hinge: { axis: { x: 1, y: 0, z: 0 }, angle: -1.1 }, zones: [3, 4], lights: [0, 1] },
+    { modelBaseName: "bar.bin", offset: { x: 0, y: 4.9, z: -0.5 }, pivot: null, hinge: null, zones: null, lights: [] },
+    { modelBaseName: "late", offset: { x: 0, y: 0, z: 0 }, pivot: null, hinge: null, zones: null, lights: [] },
+  ]);
+  // A key of a later version, and a part key outside any block, are kept and ignored.
+  assert.deepEqual(trk.unknownFields, { partFuture: "7", partZones: "5" });
+  assert.deepEqual(trk.waveFiles, ["a.wav", "b.wav"]);
+  assert.deepEqual(trk.superiorAxlebarOffset, { frontAxleY: 1, rearAxleY: 2, middleY: 3 });
+});
+
+test("MTM2.2: the extension decides; a .TR2 with another header is refused", () => {
+  const text = tr2.join("\r\n");
+  const asTrk = parseTruckManifest(text, "X.TRK").manifest as ReturnType<typeof parseMtmTrkLines>;
+  assert.equal(asTrk.dialect, "MTM2.1");
+  assert.deepEqual(asTrk.parts, []);
+  assert.equal((parseTruckManifest(text).manifest as typeof asTrk).dialect, "MTM2.2");
+  assert.throws(() => parseTruckManifest("MTM2.1 truckName\r\nX\r\n", "x.tr2"), /MTM2\.2/);
+  assert.throws(() => parseTruckManifest("version\r\n6\r\ntruckName\r\nBlazer\r\n", "X.TR2"), /MTM2\.2/);
+});
+
+test("MTM2.2: parts past the sixteenth are counted, not read, and their keys touch nothing", () => {
+  const many = Array.from({ length: MTM_MAX_PARTS + 2 }, (_, i) => ["truckPartModelBaseName", `p${i}`, "partZones", String(i % 12 + 1)]).flat();
+  const trk = parseMtmTrkLines(lines("MTM2.2 truckName", "X", "truckModelBaseName", "f", ...many));
+  assert.equal(trk.parts.length, MTM_MAX_PARTS);
+  assert.equal(trk.partsIgnored, 2);
+  assert.deepEqual(trk.parts[15].zones, [4]);
+  assert.deepEqual(trk.unknownFields, {});
+});
+
+test("a part's default zones and pivot come from its box at its offset", () => {
+  const part = { modelBaseName: "p", offset: { x: 0, y: 0, z: 5 }, pivot: null, hinge: null, zones: null, lights: [] };
+  const box = { min: { x: -1, y: 0, z: -1 }, max: { x: 1, y: 2, z: 1 } };
+  // The box ends at z = 6. Zone 1 reaches 2 ft, zone 5 only 1.5.
+  const at = (z: number) => ({ x: 0, y: 1, z });
+  assert.deepEqual(mtmPartZones(part, box, [at(8), at(8.1), at(5), at(-5), at(7.5), at(7.6)]), [1, 3, 5]);
+  assert.deepEqual(mtmPartZones({ ...part, zones: [12] }, box, []), [12]);
+  assert.deepEqual(mtmPartPivot(part, box), { x: 0, y: 1, z: 5 });
+});
+
+test("the specification's example hinges open outwards", () => {
+  const near = (p: { x: number; y: number; z: number }, x: number, y: number, z: number) =>
+    assert.ok(Math.hypot(p.x - x, p.y - y, p.z - z) < 1e-9, JSON.stringify(p));
+  const q = Math.PI / 2, o = { x: 0, y: 0, z: 0 };
+  // Hood (1,0,0,-): the front goes up. Tailgate (1,0,0,-): the top goes back. Left door (0,1,0,+): the rear edge goes left.
+  near(mtmHingePoint({ x: 0, y: 0, z: 2 }, o, { axis: { x: 1, y: 0, z: 0 }, angle: -q }), 0, 2, 0);
+  near(mtmHingePoint({ x: 0, y: 2, z: 0 }, o, { axis: { x: 1, y: 0, z: 0 }, angle: -q }), 0, 0, -2);
+  near(mtmHingePoint({ x: 0, y: 0, z: -2 }, o, { axis: { x: 0, y: 3, z: 0 }, angle: q }), -2, 0, 0);
+  near(mtmHingePoint({ x: 1, y: 1, z: 3 }, { x: 1, y: 1, z: 1 }, { axis: { x: 0, y: 0, z: 1 }, angle: q }), 1, 1, 3);
+});
+
+test("findTruckManifests lists the .TR2 of a pair, and only inside TRUCK and VEHICLE", () => {
+  const names = ["TRUCK/A.TRK", "TRUCK/A.TR2", "TRUCK/B.TRK", "TRUCK/C.TR2", "DATA/ROAD.TRK", "DATA/B.TR2", "VEHICLE/D.CAR"];
+  assert.deepEqual(findTruckManifests({ entries: names.map((normalizedName) => ({ normalizedName })) }).map((e) => e.normalizedName),
+    ["TRUCK/A.TR2", "TRUCK/B.TRK", "TRUCK/C.TR2", "VEHICLE/D.CAR"]);
 });

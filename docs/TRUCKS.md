@@ -6,6 +6,7 @@ A vehicle is assembled from a manifest that names its models and places its part
 |---|---|---|---|
 | MTM1 `.TRK` | Monster Truck Madness | the bare `truckName` label | `parseMtmTrkLines` |
 | MTM2 `.TRK` | Monster Truck Madness 2, Community Patch "MTM2.1" | an `MTM2 truckName` or `MTM2.1 truckName` header | `parseMtmTrkLines` |
+| MTM2.2 `.TR2` | destructible trucks, an open specification | an `MTM2.2 truckName` header | `parseMtmTrkLines` |
 | CPR `.CAR` | CART Precision Racing | `truckName` or `gtruckName`, plus a helmet or pace-car label | `parseCprCarLines` |
 | Evo `.TRK` | 4x4 Evolution 1 and 2 | `version` / `6` or `7` | `parseEvoTrk` (see [EVO.md](EVO.md)) |
 
@@ -27,6 +28,17 @@ The code was consolidated from JSTruckViewer's parser and JSTrackViewer's port o
 - **Output shape.**
 
 Both adapters reproduce their old output exactly, key order included, on all 382 manifests in the stock and community archives (82 MTM, 29 CPR car, 271 Evo).
+
+## MTM2.2 `.TR2`: destructible trucks
+
+The format is the open specification [Destructible trucks: the `.TR2` truck manifest](https://github.com/openmtm2/openmtm2.github.io/blob/main/proposals/destructible-trucks-tr2.md). A `.TR2` is an MTM2.1 manifest whose body is a frame that never comes off, followed by up to 16 part blocks. OpenPhotex reads what the file says; when a part hangs or comes off is each engine's rule and is not here.
+
+- **The extension decides.** `parseMtmTrkLines(lines, sourceName)` and `parseTruckManifest(bytes, sourceName)` throw on a `.TR2` without an `MTM2.2` header, and read `MTM2.2` in a `.TRK` as MTM2.1 without parts. Without a name the header is believed.
+- **Blocks.** `truckPartModelBaseName` opens one, and the first label that is not a `part` key ends it. `parts` holds each with its `offset` (default 0,0,0), `pivot`, `hinge`, `zones` (from 1) and `lights` (from 0). What the file leaves out is `null` or empty. A `part` key that is unknown or outside a block stays in `unknownFields`. `partsIgnored` counts the parts past `MTM_MAX_PARTS`.
+- **Defaults that need the model.** `mtmPartPivot` gives the middle of the part's box, and `mtmPartZones` the scrape points within their dent radius (`MTM_ZONE_RADII`) of it. Both take the box in feet, in the model's own axes.
+- **Hinge direction.** `mtmHingePoint` turns a point by the usual rotation matrix on the body axes' numbers: about +x by a positive angle, +y goes to +z. The body axes (x right, y up, z forward) are left-handed, so on the truck a positive angle looks clockwise from the axis's tip. The specification said the opposite until its 2026-12-22 revision; its example (`BIGFOOT.TR2`) always had the values that open outwards.
+- **Twins.** `findTruckManifests` lists an archive's manifests, with only the `.TR2` of a `.TRK` and `.TR2` that share a stem.
+- **Writing.** `writeMtm2Tr2` is `writeMtm2Trk` with the `MTM2.2` header and the part blocks after the frame. It throws on what a reader would drop: a 17th part, a zone or light the truck does not have, a hinge without an axis.
 
 ### Writing an MTM2 TRK
 

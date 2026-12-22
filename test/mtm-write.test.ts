@@ -8,7 +8,7 @@ import {
   MTM2_PALETTE_FIRST_AUTHORED, MTM2_PALETTE_WHITE_INDEX, MTM_WHEEL_KEYS, buildFogMap, buildMtm2Lte, decodeActPalette,
   decodeRawTexture, emptyGroundBoxGrids, encodeRawTexture, medianCutPalette, mtm2LevelPalette, parseMtmLvl, parseMtmSit,
   parseMtmTrkLines, parseTexList, sampleForPalette, sitWorldTriplet, truckManifestLines, writeEmptyList, writeMtm2Lvl,
-  writeMtm2Sit, writeMtm2Trk, writeTexList, mtm2SitFromParsed,
+  writeMtm2Sit, writeMtm2Trk, writeMtm2Tr2, writeTexList, mtm2SitFromParsed,
 } from "../src/index.ts";
 import type { Mtm2SitTruck, Mtm2Trk } from "../src/index.ts";
 
@@ -183,6 +183,27 @@ test("writeMtm2Trk reads back as an MTM2 truck manifest", () => {
   assert.equal(back.lights[0].sourceBitmap, "glow.raw");
   assert.equal(back.lights[0].msOn, 100);
   assert.deepEqual(back.superiorAxlebarOffset, { frontAxleY: 1, rearAxleY: 2, middleY: 3 });
+});
+
+test("writeMtm2Tr2 reads back with its parts, writes no defaults, and refuses what a reader would drop", () => {
+  const parts = [
+    { modelBaseName: "hood", offset: { x: 0, y: 0, z: 0 }, pivot: { x: 0, y: 2, z: 3 }, hinge: { axis: { x: 1, y: 0, z: 0 }, angle: -1.1 }, zones: [1, 2], lights: [0] },
+    { modelBaseName: "bar", offset: { x: 0, y: 4.5, z: 0 }, pivot: null, hinge: null, zones: null, lights: [] },
+  ];
+  const bytes = writeMtm2Tr2({ ...manifest, parts });
+  const back = parseMtmTrkLines(truckManifestLines(bytes), "TEST.TR2");
+  assert.equal(back.dialect, "MTM2.2");
+  assert.deepEqual(back.parts, parts);
+  assert.deepEqual(back.unknownFields, {});
+  assert.deepEqual(back.scrapePoints, manifest.scrapePoints);
+  const text = new TextDecoder().decode(bytes);
+  assert.equal(text.match(/partOffset/g)?.length, 1);
+  assert.ok(text.indexOf("truckPartModelBaseName") < text.indexOf("tireModelBaseName"));
+  const one = (part: object) => () => writeMtm2Tr2({ ...manifest, parts: [{ modelBaseName: "p", ...part }] });
+  assert.throws(one({ zones: [13] }), RangeError);
+  assert.throws(one({ lights: [1] }), RangeError);
+  assert.throws(one({ hinge: { axis: {}, angle: 1 } }), RangeError);
+  assert.throws(() => writeMtm2Tr2({ ...manifest, parts: Array.from({ length: 17 }, () => ({ modelBaseName: "p" })) }), RangeError);
 });
 
 test("writeMtm2Trk refuses an empty value, which would shift every later label", () => {

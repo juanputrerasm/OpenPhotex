@@ -177,7 +177,7 @@ function detect(name: string, bytes: Uint8Array, archive: PodArchive | null, arc
     case "SC": return "evo-sc";
     case "SMF": return isSmfModel(bytes) ? "smf" : "";
     case "TRK": return text().includes("CRaceTrack.trackCount") ? "cpr-trk" : "truck";
-    case "CAR": return "truck";
+    case "TR2": case "CAR": return "truck";
     case "TTX": return "cpr-ttx";
     case "CMD": return "cpr-cmd";
     case "DEF": return "def";

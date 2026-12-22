@@ -12,6 +12,7 @@
 */
 import type { Vec3 } from "../truck/common.ts";
 import { MTM_WHEEL_KEYS } from "../truck/mtm-trk.ts";
+import { MTM_MAX_PARTS, MTM_ZONE_RADII } from "../truck/tr2.ts";
 import { encodeWindows1252 } from "../text.ts";
 import type { MtmSit, SitBox, SitCourse, SitFog, SitTruck } from "./sit.ts";
 import { SIT_FOG_HEADER, SIT_LIGHT_HEADER, SIT_LIGHT_HEADER_12, formatSitFogLine } from "./sit.ts";
@@ -646,6 +647,23 @@ export interface Mtm2TrkLight {
   msOff?: number;
 }
 
+/** A destructible part, in the shape parseMtmTrkLines reads back; what is left out is not written. */
+export interface Mtm2TrkPart {
+  modelBaseName: string;
+  offset?: Partial<Vec3> | null;
+  pivot?: Partial<Vec3> | null;
+  hinge?: { axis: Partial<Vec3>; angle: number } | null;
+  /** Scrape points, from 1. */
+  zones?: readonly number[] | null;
+  /** Lights, from 0. */
+  lights?: readonly number[];
+}
+
+/** An MTM2.2 destructible truck: `truckModelBaseName` is the frame, which never comes off. */
+export interface Mtm2Tr2 extends Mtm2Trk {
+  parts: readonly Mtm2TrkPart[];
+}
+
 /*
   The MTM2 2.1 truck manifest: label/value lines, CRLF, no terminator. The field order is the
   stock order (a stock BIGFOOT.TRK ends on its last light's "0,0"), which the readers do not
@@ -662,12 +680,45 @@ export interface Mtm2TrkLight {
   label onto the wrong value. An empty name, wave file or light bitmap therefore throws.
 */
 export function writeMtm2Trk(truck: Mtm2Trk): Uint8Array {
+  return truckManifest("MTM2.1 truckName", truck, []);
+}
+
+/**
+ * The MTM2.2 `.TR2`: the 2.1 manifest under its own header, with the part blocks after the frame.
+ * Throws on what a reader would drop: a 17th part, a zone or light the truck does not have, a hinge
+ * without an axis.
+ */
+export function writeMtm2Tr2(truck: Mtm2Tr2): Uint8Array {
+  if (truck.parts.length > MTM_MAX_PARTS) throw new RangeError(`${truck.parts.length} parts; a .TR2 holds ${MTM_MAX_PARTS}.`);
+  return truckManifest("MTM2.2 truckName", truck, truck.parts);
+}
+
+function truckManifest(header: string, truck: Mtm2Trk, parts: readonly Mtm2TrkPart[]): Uint8Array {
   const lines: string[] = [];
   const pair = (label: string, value: string | number) => { lines.push(label, filled(label, value)); };
   const vec = (value: Partial<Vec3> | null | undefined) => `${six(value?.x)},${six(value?.y)},${six(value?.z)}`;
 
-  pair("MTM2.1 truckName", truck.truckName);
+  const numbers = (label: string, values: readonly number[] | null | undefined, low: number, high: number) => {
+    if (!values?.length) return;
+    const bad = values.find((v) => !Number.isInteger(v) || v < low || v > high);
+    if (bad !== undefined) throw new RangeError(`${label} ${bad} is not one of the truck's (${low} to ${high}).`);
+    pair(label, values.join(","));
+  };
+
+  pair(header, truck.truckName);
   pair("truckModelBaseName", truck.truckModelBaseName);
+  for (const part of parts) {
+    pair("truckPartModelBaseName", part.modelBaseName);
+    if (part.offset && (part.offset.x || part.offset.y || part.offset.z)) pair("partOffset", vec(part.offset));
+    if (part.pivot) pair("partPivot", vec(part.pivot));
+    if (part.hinge) {
+      const { axis, angle } = part.hinge;
+      if (!axis.x && !axis.y && !axis.z) throw new RangeError(`partHinge of ${part.modelBaseName} has no axis.`);
+      pair("partHinge", `${vec(axis)},${six(angle)}`);
+    }
+    numbers("partZones", part.zones, 1, MTM_ZONE_RADII.length);
+    numbers("partLights", part.lights, 0, truck.lights.length - 1);
+  }
   pair("tireModelBaseName", truck.tireModelBaseName);
   pair("axleModelName", truck.axleModelName);
   pair("shockTextureName", truck.shockTextureName);
