@@ -95,6 +95,11 @@ export function synthetic(ctx) {
   for (const [name, text] of Object.entries(manifests)) {
     S(`manifest--${name}`, latin1(text), () => manifestRun(lib, latin1(text), `${name}.TRK`), { name: `${name}.TRK` });
   }
+  // MTM2.2's extension decides (truck/tr2.ts): parts under .TR2 only, and another header refused there.
+  const tr2 = "MTM2.2 truckName\nBig\ntruckModelBaseName\nframe\ntruckPartModelBaseName\nhood\npartZones\n3,4\n";
+  for (const [name, text, file] of [["tr2", tr2, "BIG.TR2"], ["tr2-as-trk", tr2, "BIG.TRK"], ["tr2-bad-header", manifests.mtm2, "big.tr2"], ["tr2-evo-lines", manifests.evo, "EVO.TR2"]]) {
+    S(`manifest--${name}`, latin1(text), () => manifestRun(lib, latin1(text), file), { name: file });
+  }
   S("manifest--default-name", latin1(manifests.evo), () => manifestRun(lib, latin1(manifests.evo)), {});
   T("manifest--text", "version\r\n7\r\ntruckName\r\nText ☃\r\n", (t) => manifestRun(lib, t, "TEXT.TRK"));
 

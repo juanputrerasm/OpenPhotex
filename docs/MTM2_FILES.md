@@ -83,10 +83,12 @@ four tire angles, throttle and brakes and course segment, damage code and gear),
 (the same up to the number). The game's ring holds 2240 records. See JSTrackViewer's
 `docs/MTM2_REPLAY_FORMAT.md` for measurements made from replays.
 
-After the counted records come two blocks of OpenMTM2's that the games never read: `OpenMTM2 samples` (version
+After the counted records come three blocks of OpenMTM2's that the games never read: `OpenMTM2 samples` (version
 1, a count, then `time,number,x,y,z,theta,phi,psi,fsteering,rsteering,` four tire angles, `throttle,speed`: the
 trucks between records, 16 Hz) and `OpenMTM2 crush` (version 1, a count, then `time,car,share`: a top-crush car's
-crushed share, 0 to 1, from that time on, which no record holds). There is no separate demo format: the game's
+crushed share, 0 to 1, from that time on, which no record holds) and `OpenMTM2 parts` (version 1, a count, then `time,number,off,hanging`: which
+of vehicle `number`'s destructible parts, bit n its `.TR2`'s part n, are off and which hang from their hinges from
+that time on). There is no separate demo format: the game's
 debug "Load demo" and "Save demo" read and write these files, and `DEMO\DEMO1.DMO` in `STARTUP.POD` is empty.
 
 ## `.mtm`: saved games (`parseMtm2SavedGame`, `writeMtm2SavedGame`, 0x41a557, 0x41ae80)

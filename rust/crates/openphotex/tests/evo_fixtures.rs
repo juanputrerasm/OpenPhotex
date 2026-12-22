@@ -74,6 +74,8 @@ fn truck_manifests() {
             Some(t) => (truck_manifest_text_lines(t), parse_truck_manifest_text(t, Some("TEXT.TRK"))),
             None => (truck_manifest_lines(bytes(f)), parse_truck_manifest(bytes(f), name)),
         };
+        // A plain TS Error: the fixture records its name.
+        let manifest = manifest.map_err(|_| "Error".to_string())?;
         Ok(json!({ "detected": detect_truck_manifest(&lines), "manifest": manifest }))
     });
     assert!(n >= 9);

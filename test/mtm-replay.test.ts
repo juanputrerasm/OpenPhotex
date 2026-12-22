@@ -84,6 +84,16 @@ test("only `demoRecordCount` records are read, as MTM2 and Community Patch 3 rea
   assert.equal(parseMtmReplay(text)!.records.length, 2);
 });
 
+test("the parts block carries each truck's lost and hanging parts, after the records", () => {
+  const withParts: MtmReplay = { ...replay, parts: [{ time: 16792, number: 0, off: 0, hanging: 1 }, { time: 33176, number: 0, off: 0x8001, hanging: 0 }] };
+  const text = writeMtmReplay(withParts);
+  assert.ok(text.endsWith("OpenMTM2 parts\r\n1\r\n2\r\n16792,0,0,1\r\n33176,0,32769,0\r\n"));
+  const back = parseMtmReplay(text)!;
+  assert.deepEqual(back.parts, withParts.parts);
+  assert.equal(back.records.length, replay.records.length);
+  assert.equal(parseMtmReplay(writeMtmReplay(replay))!.parts, undefined);
+});
+
 test("the crush block carries each top-crush car's share, after the records where the games never read", () => {
   const withCrush: MtmReplay = { ...replay, crush: [{ time: 16792, car: 0, share: 0.25 }, { time: 16792 + REPLAY_FRAME_TICKS, car: 2, share: 1 }] };
   const text = writeMtmReplay(withCrush);

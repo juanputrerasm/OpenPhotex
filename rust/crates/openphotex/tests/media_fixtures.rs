@@ -7,7 +7,9 @@ use openphotex::model::bin::parse_bin;
 use openphotex::model::coll_soup::bin_bytes_collision_soup;
 use openphotex::truck::common::truck_manifest_lines;
 use openphotex::truck::cpr_car::{is_cpr_car_lines, parse_cpr_car_lines};
+use openphotex::truck::common::Vec3;
 use openphotex::truck::mtm_trk::{mtm_trk_cockpit, parse_mtm_trk_lines};
+use openphotex::truck::tr2::{mtm_hinge_point, mtm_part_pivot, mtm_part_zones, MtmPartBox, MtmTrkPart};
 use openphotex::video::smk::open_smk;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -48,7 +50,7 @@ fn lines(f: &common::Fixture) -> Result<Value, String> {
 }
 
 fn trk(f: &common::Fixture) -> Result<Value, String> {
-    Ok(value(parse_mtm_trk_lines(&truck_manifest_lines(bytes(f)))))
+    parse_mtm_trk_lines(&truck_manifest_lines(bytes(f)), None).map(value)
 }
 
 fn car(f: &common::Fixture) -> Result<Value, String> {
@@ -149,7 +151,7 @@ const BINS: [&str; 12] = [
     "bin-basic", "bin-cycle", "bin-unknown-op", "bin-past-end", "bin-facet-last", "bin-bad-vertices", "bin-one-based",
     "bin-zero-magnify", "bin-truncated", "bin-lwo", "bin-animated", "bin-short",
 ];
-const TEXTS: [&str; 4] = ["trk-edge", "car-edge", "trk-mtm1", "empty"];
+const TEXTS: [&str; 5] = ["trk-edge", "car-edge", "trk-mtm1", "empty", "trk-tr2"];
 
 #[test]
 fn bin_models() {
@@ -168,6 +170,22 @@ fn truck_manifests() {
     check(&refs(&with("lines")), "truck-lines", lines);
     check(&refs(&with("trk")), "mtm-trk", trk);
     check(&refs(&with("car")), "cpr-car", car);
+}
+
+#[test]
+fn tr2_parts() {
+    let run: Run = |f| {
+        let o = f.options();
+        let part: MtmTrkPart = serde_json::from_value(o["part"].clone()).unwrap();
+        let b: MtmPartBox = serde_json::from_value(o["box"].clone()).unwrap();
+        let points: Vec<Vec3> = serde_json::from_value(o["points"].clone()).unwrap();
+        let pivot = mtm_part_pivot(&part, &b);
+        let turned = part.hinge.map(|h| points.iter().map(|p| mtm_hinge_point(*p, pivot, &h, o["angle"].as_f64())).collect::<Vec<_>>());
+        Ok(json!({ "pivot": pivot, "zones": mtm_part_zones(&part, &b, &points), "turned": turned }))
+    };
+    for kind in ["tr2-part-defaults", "tr2-part-offset", "tr2-part-hinged", "tr2-part-half-way"] {
+        assert_eq!(common::check_all("media", kind, run), 1, "{kind}");
+    }
 }
 
 #[test]

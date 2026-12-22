@@ -262,8 +262,8 @@ export { SmkError, openSmk, smkInfo } from "./video/smk.ts";
 export type { SmkAudioTrack, SmkFrame, SmkInfo } from "./video/smk.ts";
 export { parseTrn, writeTrn, TRN_MAX_EVENTS, TRN_MAX_LAPS } from "./mtm/trn.ts";
 export type { MtmTrn, MtmTrnEvent } from "./mtm/trn.ts";
-export { parseMtmReplay, writeMtmReplay, REPLAY_RING_RECORDS, REPLAY_FRAME_TICKS, REPLAY_TICKS_PER_SECOND, REPLAY_SAMPLES_HEADING, REPLAY_SAMPLES_VERSION, REPLAY_CRUSH_HEADING, REPLAY_CRUSH_VERSION, REPLAY_PENALTIES_HEADING, REPLAY_PENALTIES_MAX, replayPenaltiesAt } from "./mtm/replay.ts";
-export type { MtmReplayPenalty, MtmReplay, MtmReplayCrush, MtmReplayRecord, MtmReplaySample, MtmReplayVehicle } from "./mtm/replay.ts";
+export { parseMtmReplay, writeMtmReplay, REPLAY_RING_RECORDS, REPLAY_FRAME_TICKS, REPLAY_TICKS_PER_SECOND, REPLAY_SAMPLES_HEADING, REPLAY_SAMPLES_VERSION, REPLAY_CRUSH_HEADING, REPLAY_CRUSH_VERSION, REPLAY_PARTS_HEADING, REPLAY_PARTS_VERSION, REPLAY_PENALTIES_HEADING, REPLAY_PENALTIES_MAX, replayPenaltiesAt } from "./mtm/replay.ts";
+export type { MtmReplayPenalty, MtmReplay, MtmReplayCrush, MtmReplayParts, MtmReplayRecord, MtmReplaySample, MtmReplayVehicle } from "./mtm/replay.ts";
 export { MOD_MIX_GAIN, modChannels, parseMod, renderMod } from "./audio/mod.ts";
 export type { ModSample, ModSong, RenderedMod } from "./audio/mod.ts";
 export { audioSampleRate, detectAudioFormat } from "./audio/probe.ts";
@@ -281,7 +281,7 @@ export { PodFormatError } from "./errors.ts";
 export type { PodErrorCode } from "./errors.ts";
 
 /** The library version, as published in package.json. */
-export const VERSION = "1.7.7";
+export const VERSION = "1.7.8";
 export { parseMtmPlayerPro, writeMtmPlayerPro, newMtmDriver, PLAYER_PRO_VERSION } from "./mtm/player-pro.ts";
 export type { MtmDriver, MtmPlayerPro } from "./mtm/player-pro.ts";
 export { parseMtmHighScores, writeMtmHighScores, decipherHighScores, encipherHighScores, HIGH_SCORES_FILE } from "./mtm/high-scores.ts";

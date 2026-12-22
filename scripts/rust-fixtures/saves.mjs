@@ -316,10 +316,11 @@ function replay(ctx, k) {
     ],
     samples: [{ time: 4096.5, number: 1, ipos: [1.0005, 2.0004, -3.0005], angles: [0.12345, -0.00005, 6], steering: [0.1, 0.2], tires: [1, 2, 3, 4], throttle: 0.125, speed: 55.555 }],
     crush: [{ time: 8192, car: 0, share: 0.33335 }, { time: 9000, car: 1, share: 1 }],
+    parts: [{ time: 8192.5, number: 1, off: 0, hanging: 1 }, { time: 9000, number: 1, off: 0x18001, hanging: 0xffff }],
     penalties: [{ time: 100, slot: 0, totalMs: 5000 }, { time: 200, slot: 1, totalMs: 5000 }, { time: 300, slot: 0, totalMs: 10000 }],
   };
   k.write("replay", "full", r);
-  k.write("replay", "game", { ...r, samples: undefined, crush: undefined, penalties: undefined });
+  k.write("replay", "game", { ...r, samples: undefined, crush: undefined, parts: undefined, penalties: undefined });
   k.write("replay", "empty", { level: "", weather: 0, detailLevel: 0, vehicles: [], objects: [], records: [] });
   const text = ctx.lib.writeMtmReplay(viaJson(r));
   k.parse("replay", "full", text);
@@ -333,7 +334,7 @@ function replay(ctx, k) {
     "Original object locations", "2", "1,2", ",,3,x,4,5,6,7", "junk", "type,time", "7,12", "ipos", "1,2", "number", "", "mystery", "1",
     "type,time", "1", "eng_throttle,faxle_brake_pct,raxle_brake_pct,ap_cnumber", "0x10, 1e2 ,,", "damageCode,gear", "Infinity",
     "type,time", "2,5", "ipos", "1,2,3", "unpaired",
-    "OpenMTM2 crush", "1", "4", "1,2,3", "1,2", "5,6,-0.5", "x,1,1", "OpenMTM2 samples", "2", "1", Array(16).fill(1).join(","),
+    "OpenMTM2 crush", "1", "4", "1,2,3", "1,2", "5,6,-0.5", "x,1,1", "OpenMTM2 parts", "1", "3", "1,0,65537,2", "1,2,3", "1,2,-1,x", "OpenMTM2 parts", "2", "1", "1,2,3,4", "OpenMTM2 samples", "2", "1", Array(16).fill(1).join(","),
     "OpenMTM2 samples", "1", "3", Array(16).fill(2).join(","), "1,2", Array(17).fill("x").join(","),
     "penalties", "9999", "1,2,3", "1,2", "a,b,c", "4,5,6",
   ].join("\r\n"));

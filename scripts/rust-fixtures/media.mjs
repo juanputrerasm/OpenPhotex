@@ -120,6 +120,24 @@ export function synthetic(ctx) {
   text("car-edge", "gtruckName\nCar\ntireModelName\na\nb\nHelmet name\nh\nWave File\nw1\nw2\npaceCarFlag\n7.9\npaceCarTireRadius\n.25e1x\nr.x\n+5\nScrape point 0");
   text("trk-mtm1", "truckName\nOld\ntruckModelName\nold.bin\nInstrument Cluster\n");
   text("empty", "");
+  // MTM2.2: every part key, its edges, a block ended by another label, an unknown part key kept, parts past the 16th.
+  text("trk-tr2", "MTM2.2 truckName\nParts\ntruckModelBaseName\nframe\npartOffset\n9,9,9\ntruckPartModelBaseName\nhood\npartOffset\n1,2\npartPivot\n0,3.3,5.5\n"
+    + "partHinge\n1,0,0,-0.9\npartZones\n3,4,3,13,0,x\npartLights\n0,1,-1,1\npartGlow\n7\ntruckPartModelBaseName\nflat.bin\npartHinge\n0,0,0,1\npartZones\n0\n"
+    + "tireModelBaseName\nbfc\npartOffset\n5,5,5\nWave File\nA.WAV\n" + Array.from({ length: 16 }, (_, i) => `truckPartModelBaseName\np${i}\n`).join(""));
+
+  // A part's defaults from its box, and its hinge turn (truck/tr2.ts).
+  const part = (o) => ({ modelBaseName: "p", offset: { x: 0, y: 0, z: 0 }, pivot: null, hinge: null, zones: null, lights: [], ...o });
+  const box = { min: { x: -3, y: 1, z: 4 }, max: { x: 3, y: 2.5, z: 9 } };
+  const v = (x, y, z) => ({ x, y, z });
+  const points = [v(-3, 0, 10), v(3, -1, 10), v(-3, 3, 8), v(3, 4.6, 8), v(-3, 4.1, 4), v(3, 4, 4), v(0, 2, 2.4), v(0, 2, 2.6), v(-20, 0, 0)];
+  const geometry = (name, options) => ctx.synthetic(name, null, () => ({
+    pivot: lib.mtmPartPivot(options.part, options.box), zones: lib.mtmPartZones(options.part, options.box, options.points),
+    turned: options.part.hinge ? options.points.map((p) => lib.mtmHingePoint(p, lib.mtmPartPivot(options.part, options.box), options.part.hinge, options.angle)) : null,
+  }), options);
+  geometry("tr2-part-defaults", { part: part({}), box, points });
+  geometry("tr2-part-offset", { part: part({ offset: v(0, 1.5, -6) }), box, points });
+  geometry("tr2-part-hinged", { part: part({ pivot: v(0, 3.3, 5.5), hinge: { axis: v(1, 2, -0.5), angle: -0.9 }, zones: [4, 3] }), box, points });
+  geometry("tr2-part-half-way", { part: part({ hinge: { axis: v(0, 0, 3), angle: 1.2 } }), box, points, angle: 0.6 });
 
   const probe = (name, bytes) => ctx.synthetic(name, bytes, () => ({ format: lib.detectAudioFormat(bytes), rate: lib.audioSampleRate(bytes) }));
   const b = (...parts) => new Uint8Array(parts.flatMap((p) => (typeof p === "string" ? [...p].map((c) => c.charCodeAt(0)) : p)));

@@ -36,6 +36,13 @@
     time,car,share                    one line each time a car's share changes: the SIT's top-crush car
                                       number (0 the first) and the share of its crush, 0 intact to 1 flat
 
+  A third block holds which destructible parts a truck has lost (MTM2.2's .TR2, truck/tr2.ts), which no
+  record carries either:
+
+    OpenMTM2 parts / 1 / <count>
+    time,number,off,hanging           one line each time a truck's parts change: the vehicle's number and two
+                                      16-bit masks, bit n for the .TR2's part n: come off, and hanging from its hinge
+
   Community Patch 4 2.0.52.4 adds its own block right after the last record, written only when a Parallel
   race (.CPX) recorded wall penalties (OpenMTM2 docs/CP4_ENGINE_UPDATES.md 11):
 
@@ -65,6 +72,21 @@ export const REPLAY_SAMPLES_VERSION = 1;
 /** The heading of the crush block after the counted records, and its version. */
 export const REPLAY_CRUSH_HEADING = "OpenMTM2 crush";
 export const REPLAY_CRUSH_VERSION = 1;
+
+/** The heading of the lost parts block after the counted records, and its version. */
+export const REPLAY_PARTS_HEADING = "OpenMTM2 parts";
+export const REPLAY_PARTS_VERSION = 1;
+
+/** A truck's destructible parts from a moment on (the parts block): bit n is its .TR2's part n. */
+export interface MtmReplayParts {
+  /** In 1/65536 s. */
+  time: number;
+  number: number;
+  /** The parts that have come off. */
+  off: number;
+  /** The parts hanging from their hinges. */
+  hanging: number;
+}
 
 /** A top-crush car's crush from a moment on (the crush block). */
 export interface MtmReplayCrush {
@@ -129,6 +151,8 @@ export interface MtmReplay {
   samples?: MtmReplaySample[];
   /** The crush block's changes, oldest first (none in a file the game wrote). */
   crush?: MtmReplayCrush[];
+  /** The parts block's changes, oldest first (none in a file the game wrote). */
+  parts?: MtmReplayParts[];
   /** Community Patch 4's penalty events, oldest first (a Parallel race's). */
   penalties?: MtmReplayPenalty[];
 }
@@ -145,6 +169,9 @@ const triple = (line: string | undefined): [number, number, number] => {
   const n = numbers(line);
   return [n[0] ?? 0, n[1] ?? 0, n[2] ?? 0];
 };
+
+/** The lines that open a block after the records. */
+const BLOCK_HEADINGS: readonly string[] = [REPLAY_SAMPLES_HEADING, REPLAY_CRUSH_HEADING, REPLAY_PARTS_HEADING, REPLAY_PENALTIES_HEADING];
 
 /** Read a replay; null when it is not one (no `demoLevel` header). */
 export function parseMtmReplay(input: Uint8Array | string): MtmReplay | null {
@@ -175,14 +202,14 @@ export function parseMtmReplay(input: Uint8Array | string): MtmReplay | null {
   }
   const records: MtmReplayRecord[] = [];
   while (i < lines.length && records.length < recordLimit) {
-    if (lines[i] === REPLAY_SAMPLES_HEADING || lines[i] === REPLAY_CRUSH_HEADING || lines[i] === REPLAY_PENALTIES_HEADING) break;
+    if (BLOCK_HEADINGS.includes(lines[i]!)) break;
     if (lines[i] !== "type,time") { i++; continue; }
     const [type, time] = numbers(lines[i + 1]);
     i += 2;
     // A top-crush object (2) is kept as one: read as a vehicle it would add a truck that was never in the race.
     const record = { type: type === 1 || type === 2 ? type : 0, time: time ?? 0 } as MtmReplayRecord;
     // Fields run until the next record, so a record's length is never assumed.
-    while (i < lines.length && lines[i] !== "type,time" && lines[i] !== REPLAY_SAMPLES_HEADING && lines[i] !== REPLAY_CRUSH_HEADING && lines[i] !== REPLAY_PENALTIES_HEADING) {
+    while (i < lines.length && lines[i] !== "type,time" && !BLOCK_HEADINGS.includes(lines[i]!)) {
       const label = lines[i]!, value = lines[i + 1];
       i += 2;
       switch (label) {
@@ -208,6 +235,7 @@ export function parseMtmReplay(input: Uint8Array | string): MtmReplay | null {
   // The extension blocks, wherever they start after the records, in any order.
   const samples: MtmReplaySample[] = [];
   const crush: MtmReplayCrush[] = [];
+  const parts: MtmReplayParts[] = [];
   const penalties: MtmReplayPenalty[] = [];
   while (i < lines.length) {
     const heading = lines[i];
@@ -221,7 +249,7 @@ export function parseMtmReplay(input: Uint8Array | string): MtmReplay | null {
       }
       continue;
     }
-    if (heading !== REPLAY_SAMPLES_HEADING && heading !== REPLAY_CRUSH_HEADING) { i++; continue; }
+    if (heading !== REPLAY_SAMPLES_HEADING && heading !== REPLAY_CRUSH_HEADING && heading !== REPLAY_PARTS_HEADING) { i++; continue; }
     const version = parseInt(lines[i + 1] ?? "", 10);
     const count = parseInt(lines[i + 2] ?? "", 10) || 0;
     i += 3;
@@ -240,11 +268,17 @@ export function parseMtmReplay(input: Uint8Array | string): MtmReplay | null {
         if (v.length < 3 || !v.every(Number.isFinite)) continue;
         crush.push({ time: v[0]!, car: v[1]!, share: Math.max(0, Math.min(1, v[2]!)) });
       }
+    } else if (heading === REPLAY_PARTS_HEADING && version === REPLAY_PARTS_VERSION) {
+      for (let n = 0; n < count && i < lines.length; n++, i++) {
+        const v = numbers(lines[i]);
+        if (v.length < 4 || !v.every(Number.isFinite)) continue;
+        parts.push({ time: v[0]!, number: v[1]!, off: v[2]! & 0xffff, hanging: v[3]! & 0xffff });
+      }
     }
   }
   return {
     level, weather, detailLevel, vehicles, objects, records, ...(samples.length ? { samples } : {}), ...(crush.length ? { crush } : {}),
-    ...(penalties.length ? { penalties } : {}),
+    ...(parts.length ? { parts } : {}), ...(penalties.length ? { penalties } : {}),
   };
 }
 
@@ -292,6 +326,11 @@ export function writeMtmReplay(replay: MtmReplay): string {
   if (crush.length) {
     out.push(REPLAY_CRUSH_HEADING, String(REPLAY_CRUSH_VERSION), String(crush.length));
     for (const c of crush) out.push(`${Math.round(c.time)},${Math.round(c.car)},${(Number.isFinite(c.share) ? c.share : 0).toFixed(4)}`);
+  }
+  const parts = replay.parts ?? [];
+  if (parts.length) {
+    out.push(REPLAY_PARTS_HEADING, String(REPLAY_PARTS_VERSION), String(parts.length));
+    for (const p of parts) out.push(`${Math.round(p.time)},${Math.round(p.number)},${p.off & 0xffff},${p.hanging & 0xffff}`);
   }
   return `${out.join("\r\n")}\r\n`;
 }
