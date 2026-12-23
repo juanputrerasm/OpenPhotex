@@ -124,6 +124,13 @@ export function synthetic(ctx) {
   text("trk-tr2", "MTM2.2 truckName\nParts\ntruckModelBaseName\nframe\npartOffset\n9,9,9\ntruckPartModelBaseName\nhood\npartOffset\n1,2\npartPivot\n0,3.3,5.5\n"
     + "partHinge\n1,0,0,-0.9\npartZones\n3,4,3,13,0,x\npartLights\n0,1,-1,1\npartGlow\n7\ntruckPartModelBaseName\nflat.bin\npartHinge\n0,0,0,1\npartZones\n0\n"
     + "tireModelBaseName\nbfc\npartOffset\n5,5,5\nWave File\nA.WAV\n" + Array.from({ length: 16 }, (_, i) => `truckPartModelBaseName\np${i}\n`).join(""));
+  const flags = "truckModelBaseName\nframe\ntruckPartModelBaseName\npole\nflagPos\n1,1,1\ntruckFlagTextureName\nus.raw\nflagPos\n-3.1,6.58,-10.3\nflagPole\n0,3,-4\n"
+    + "flagSize\n4.75,2.5\nflagPart\n0\nflagGlow\n7\ntruckFlagTextureName\nb.png\nflagSize\n20,-1\nflagPole\n0,0,0\nflagPart\n-1\ntruckFlagTextureName\nc\nflagSize\n0,x\n"
+    + "tireModelBaseName\nbfc\nflagPos\n5,5,5\nWave File\nA.WAV\nengineIdleSound\nv8 idle.wav\nengineRunSound\nNone\nengineRunSound\nlate.wav\nengineSecondGearSound\nNONE\n"
+    + "Wave File\nB.WAV\n" + Array.from({ length: 3 }, (_, i) => `truckFlagTextureName\nf${i}\nflagPos\n${i},0,0\n`).join("");
+  text("trk-tr2-flags", `MTM2.2 truckName\nFlags\n${flags}`);
+  // In a truck of another dialect none of it means anything.
+  text("trk-flags", `MTM2.1 truckName\nFlags\n${flags}`);
 
   // A part's defaults from its box, and its hinge turn (truck/tr2.ts).
   const part = (o) => ({ modelBaseName: "p", offset: { x: 0, y: 0, z: 0 }, pivot: null, hinge: null, zones: null, lights: [], ...o });

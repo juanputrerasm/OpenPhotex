@@ -151,7 +151,7 @@ const BINS: [&str; 12] = [
     "bin-basic", "bin-cycle", "bin-unknown-op", "bin-past-end", "bin-facet-last", "bin-bad-vertices", "bin-one-based",
     "bin-zero-magnify", "bin-truncated", "bin-lwo", "bin-animated", "bin-short",
 ];
-const TEXTS: [&str; 5] = ["trk-edge", "car-edge", "trk-mtm1", "empty", "trk-tr2"];
+const TEXTS: [&str; 7] = ["trk-edge", "car-edge", "trk-mtm1", "empty", "trk-tr2", "trk-tr2-flags", "trk-flags"];
 
 #[test]
 fn bin_models() {

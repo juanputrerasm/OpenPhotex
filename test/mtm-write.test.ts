@@ -199,6 +199,14 @@ test("writeMtm2Tr2 reads back with its parts, writes no defaults, and refuses wh
   const text = new TextDecoder().decode(bytes);
   assert.equal(text.match(/partOffset/g)?.length, 1);
   assert.ok(text.indexOf("truckPartModelBaseName") < text.indexOf("tireModelBaseName"));
+  const flags = [
+    { textureName: "us.raw", pos: { x: 1, y: 2, z: -3 }, pole: { x: 0, y: 0.6, z: -0.8 }, length: 4, height: 2.5, part: 1 },
+    { textureName: "b.raw", pos: { x: 0, y: 5, z: 0 }, pole: { x: 0, y: 1, z: 0 }, length: 3, height: 2, part: null },
+  ];
+  const engineSounds = { idle: "i.wav", run: null, throttle: null, secondGear: "none", thirdGear: null };
+  const dressed = parseMtmTrkLines(truckManifestLines(writeMtm2Tr2({ ...manifest, parts, flags, engineSounds })), "TEST.TR2");
+  assert.deepEqual([dressed.parts, dressed.flags, dressed.engineSounds, dressed.waveFiles], [parts, flags, engineSounds, manifest.waveFiles]);
+  assert.throws(() => writeMtm2Tr2({ ...manifest, parts, flags: [{ ...flags[0], part: 2 }] }), RangeError);
   const one = (part: object) => () => writeMtm2Tr2({ ...manifest, parts: [{ modelBaseName: "p", ...part }] });
   assert.throws(one({ zones: [13] }), RangeError);
   assert.throws(one({ lights: [1] }), RangeError);

@@ -1,6 +1,6 @@
 /*
   The Monster Truck Madness truck manifest (.TRK): MTM1, MTM2 and the Community Patch "MTM2.1"
-  form, and MTM2.2's destructible truck (.TR2), which adds part blocks (tr2.ts).
+  form, and MTM2.2's destructible truck (.TR2), which adds parts, flags and engine sounds (tr2.ts).
 
   It is an assembly manifest: model names, the four static wheel centres, the scrape hull,
   axle-bar and driveshaft layout, lights and sounds, as label/value line pairs. It holds no mass,
@@ -20,7 +20,10 @@
   whether a light's type property is matched exactly, and in output shape. See docs/TRUCKS.md.
 */
 import type { Vec3 } from "./common.ts";
-import { isPartKey, isTr2Name, newPart, readPartKey, MTM_MAX_PARTS, type MtmTrkPart } from "./tr2.ts";
+import {
+  engineSoundName, engineSoundOf, isFlagKey, isPartKey, isTr2Name, newEngineSounds, newFlag, newPart, readFlagKey, readPartKey,
+  MTM_MAX_FLAGS, MTM_MAX_PARTS, type MtmEngineSounds, type MtmTrkFlag, type MtmTrkPart,
+} from "./tr2.ts";
 
 export type MtmTrkDialect = "MTM1" | "MTM2" | "MTM2.1" | "MTM2.2";
 
@@ -80,6 +83,12 @@ export interface MtmTrk {
   parts: MtmTrkPart[];
   /** MTM2.2: how many parts past MTM_MAX_PARTS the file names, which are not read. */
   partsIgnored: number;
+  /** MTM2.2: the flags, in file order, at most MTM_MAX_FLAGS; empty in every other dialect. */
+  flags: MtmTrkFlag[];
+  /** MTM2.2: how many flags past MTM_MAX_FLAGS the file names, which are not read. */
+  flagsIgnored: number;
+  /** MTM2.2: the truck's own engine sounds; all null in every other dialect. */
+  engineSounds: MtmEngineSounds;
   /** Any other label/value pair, verbatim, last occurrence wins. */
   unknownFields: Record<string, string>;
 }
@@ -145,12 +154,18 @@ export function parseMtmTrkLines(input: readonly string[], sourceName?: string):
     cockpit: mtmTrkCockpit(input),
     parts: [],
     partsIgnored: 0,
+    flags: [],
+    flagsIgnored: 0,
+    engineSounds: newEngineSounds(),
     unknownFields: {},
   };
   const lights: (MtmTrkLight | null)[] = [];
   const partialAnchors = new Map<string, Vec3>();
   // The open part block, until a label that is not a part key ends it.
   let part: MtmTrkPart | null = null;
+  // The open flag block, likewise.
+  let flag: MtmTrkFlag | null = null;
+  const soundsRead = new Set<string>();
 
   for (let i = 0; i < lines.length; i++) {
     const label = lines[i];
@@ -159,6 +174,7 @@ export function parseMtmTrkLines(input: readonly string[], sourceName?: string):
     if (isTr2) {
       if (label === "truckPartModelBaseName") {
         part = newPart(value);
+        flag = null;
         if (trk.parts.length < MTM_MAX_PARTS) trk.parts.push(part);
         else trk.partsIgnored++;
         i++;
@@ -166,6 +182,23 @@ export function parseMtmTrkLines(input: readonly string[], sourceName?: string):
       }
       if (!isPartKey(label)) part = null;
       else if (part && readPartKey(part, label, value)) { i++; continue; }
+      if (label === "truckFlagTextureName") {
+        flag = newFlag(value);
+        if (trk.flags.length < MTM_MAX_FLAGS) trk.flags.push(flag);
+        else trk.flagsIgnored++;
+        i++;
+        continue;
+      }
+      if (!isFlagKey(label)) flag = null;
+      else if (flag && readFlagKey(flag, label, value)) { i++; continue; }
+      const sound = engineSoundOf(label);
+      if (sound) {
+        // Of a label that is repeated the first counts.
+        if (!soundsRead.has(label)) trk.engineSounds[sound] = engineSoundName(sound, value);
+        soundsRead.add(label);
+        i++;
+        continue;
+      }
     }
 
     if (label === "truckModelBaseName" || label === "truckModelName") { trk.truckModelBaseName = value; i++; continue; }
@@ -186,7 +219,7 @@ export function parseMtmTrkLines(input: readonly string[], sourceName?: string):
     if (label === "Wave File") {
       trk.waveFiles.push(value);
       i++;
-      while (i + 1 < lines.length && !isMtmTrkLabel(lines[i + 1])) trk.waveFiles.push(lines[++i]);
+      while (i + 1 < lines.length && !isMtmTrkLabel(lines[i + 1], isTr2)) trk.waveFiles.push(lines[++i]);
       continue;
     }
     if (label === "Number of Lights") { trk.numberOfLights = Number.parseInt(value, 10) || 0; i++; continue; }
@@ -246,8 +279,9 @@ export function parseMtmTrkLines(input: readonly string[], sourceName?: string):
   return trk;
 }
 
-/** The labels that end a "Wave File" run. */
-function isMtmTrkLabel(line: string): boolean {
+/** The labels that end a "Wave File" run; a .TR2's flags and engine sounds only do in a .TR2. */
+function isMtmTrkLabel(line: string, isTr2: boolean): boolean {
+  if (isTr2 && (line === "truckFlagTextureName" || /^flag(Pos|Pole|Size|Part)$/.test(line) || engineSoundOf(line))) return true;
   return line === "truckModelBaseName" || line === "truckModelName" || line === "tireModelBaseName"
     || line === "tireModelName" || line === "axleModelName" || line === "shockTextureName"
     || line === "barTextureName" || line === "axlebarOffset" || line === "superiorAxlebarOffset"

@@ -139,6 +139,41 @@ test("MTM2.2: part blocks with their keys and defaults, ended by the first other
   assert.deepEqual(trk.superiorAxlebarOffset, { frontAxleY: 1, rearAxleY: 2, middleY: 3 });
 });
 
+const extras = [
+  "MTM2.2 truckName", "Crusher", "truckModelBaseName", "frame", "truckPartModelBaseName", "pole", "partZones", "9",
+  "truckFlagTextureName", "usflag.raw", "flagPart", "0", "flagPos", "-3,5,-13", "flagPole", "0,3,-4", "flagSize", "4.75,2.5", "flagFuture", "x",
+  "truckFlagTextureName", "b.png", "flagSize", "20,0.1", "flagPole", "0,0,0",
+  "tireModelBaseName", "tire", "flagPos", "1,2,3",
+  "Wave File", "a.wav", "engineIdleSound", "v8idle.wav", "engineRunSound", "none", "engineSecondGearSound", "None", "engineIdleSound", "late.wav",
+  "Instrument Cluster", "c.bmp",
+];
+
+test("MTM2.2: flag blocks and engine sounds, with their defaults", () => {
+  const trk = parseMtmTrkLines(lines(...extras), "X.TR2");
+  assert.deepEqual(trk.parts[0].zones, [9]);
+  assert.deepEqual(trk.flags, [
+    { textureName: "usflag.raw", pos: { x: -3, y: 5, z: -13 }, pole: { x: 0, y: 0.6, z: -0.8 }, length: 4.75, height: 2.5, part: 0 },
+    { textureName: "b.png", pos: null, pole: { x: 0, y: 1, z: 0 }, length: 8, height: 0.25, part: null },
+  ]);
+  assert.equal(trk.flagsIgnored, 0);
+  // `none` is no name for a loop, and of a repeated label the first counts.
+  assert.deepEqual(trk.engineSounds, { idle: "v8idle.wav", run: null, throttle: null, secondGear: "none", thirdGear: null });
+  assert.deepEqual(trk.waveFiles, ["a.wav"]);
+  assert.equal(trk.instrumentCluster, "c.bmp");
+  // A key of a later version, and a flag key outside any block, are kept and ignored.
+  assert.deepEqual(trk.unknownFields, { flagFuture: "x", flagPos: "1,2,3" });
+});
+
+test("flags and engine sounds mean nothing in a .TRK, and flags past the fourth are counted", () => {
+  const trk = parseMtmTrkLines(lines(...extras), "X.TRK");
+  assert.deepEqual(trk.flags, []);
+  assert.ok(Object.values(trk.engineSounds).every((name) => name === null));
+  const many = Array.from({ length: 6 }, (_, i) => ["truckFlagTextureName", `f${i}`, "flagPos", `${i},0,0`]).flat();
+  const full = parseMtmTrkLines(lines("MTM2.2 truckName", "X", "truckModelBaseName", "f", ...many));
+  assert.deepEqual(full.flags.map((flag) => flag.pos?.x), [0, 1, 2, 3]);
+  assert.equal(full.flagsIgnored, 2);
+});
+
 test("MTM2.2: the extension decides; a .TR2 with another header is refused", () => {
   const text = tr2.join("\r\n");
   const asTrk = parseTruckManifest(text, "X.TRK").manifest as ReturnType<typeof parseMtmTrkLines>;

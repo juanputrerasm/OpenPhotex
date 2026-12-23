@@ -12,7 +12,9 @@
 */
 import type { Vec3 } from "../truck/common.ts";
 import { MTM_WHEEL_KEYS } from "../truck/mtm-trk.ts";
-import { MTM_MAX_PARTS, MTM_ZONE_RADII } from "../truck/tr2.ts";
+import {
+  MTM_ENGINE_SOUND_LABELS, MTM_MAX_FLAGS, MTM_MAX_PARTS, MTM_ZONE_RADII, type MtmEngineSounds,
+} from "../truck/tr2.ts";
 import { encodeWindows1252 } from "../text.ts";
 import type { MtmSit, SitBox, SitCourse, SitFog, SitTruck } from "./sit.ts";
 import { SIT_FOG_HEADER, SIT_LIGHT_HEADER, SIT_LIGHT_HEADER_12, formatSitFogLine } from "./sit.ts";
@@ -662,6 +664,21 @@ export interface Mtm2TrkPart {
 /** An MTM2.2 destructible truck: `truckModelBaseName` is the frame, which never comes off. */
 export interface Mtm2Tr2 extends Mtm2Trk {
   parts: readonly Mtm2TrkPart[];
+  /** At most MTM_MAX_FLAGS. */
+  flags?: readonly Mtm2TrkFlag[];
+  /** Only the sounds that are named are written. */
+  engineSounds?: Partial<MtmEngineSounds> | null;
+}
+
+/** A flag, in the shape parseMtmTrkLines reads back; what is left out is not written. */
+export interface Mtm2TrkFlag {
+  textureName: string;
+  pos: Partial<Vec3>;
+  pole?: Partial<Vec3> | null;
+  length?: number;
+  height?: number;
+  /** The part it is fixed to, from 0. */
+  part?: number | null;
 }
 
 /*
@@ -685,15 +702,19 @@ export function writeMtm2Trk(truck: Mtm2Trk): Uint8Array {
 
 /**
  * The MTM2.2 `.TR2`: the 2.1 manifest under its own header, with the part blocks after the frame.
- * Throws on what a reader would drop: a 17th part, a zone or light the truck does not have, a hinge
- * without an axis.
+ * The flags follow the parts, and the engine sounds come right before the instrument cluster. Throws
+ * on what a reader would drop: a 17th part or 5th flag, a zone, light or part the truck does not have,
+ * a hinge without an axis, a flag without a place.
  */
 export function writeMtm2Tr2(truck: Mtm2Tr2): Uint8Array {
   if (truck.parts.length > MTM_MAX_PARTS) throw new RangeError(`${truck.parts.length} parts; a .TR2 holds ${MTM_MAX_PARTS}.`);
-  return truckManifest("MTM2.2 truckName", truck, truck.parts);
+  if ((truck.flags?.length ?? 0) > MTM_MAX_FLAGS) throw new RangeError(`${truck.flags!.length} flags; a .TR2 holds ${MTM_MAX_FLAGS}.`);
+  return truckManifest("MTM2.2 truckName", truck, truck.parts, truck.flags, truck.engineSounds);
 }
 
-function truckManifest(header: string, truck: Mtm2Trk, parts: readonly Mtm2TrkPart[]): Uint8Array {
+function truckManifest(
+  header: string, truck: Mtm2Trk, parts: readonly Mtm2TrkPart[], flags: readonly Mtm2TrkFlag[] = [], sounds?: Partial<MtmEngineSounds> | null,
+): Uint8Array {
   const lines: string[] = [];
   const pair = (label: string, value: string | number) => { lines.push(label, filled(label, value)); };
   const vec = (value: Partial<Vec3> | null | undefined) => `${six(value?.x)},${six(value?.y)},${six(value?.z)}`;
@@ -719,6 +740,14 @@ function truckManifest(header: string, truck: Mtm2Trk, parts: readonly Mtm2TrkPa
     numbers("partZones", part.zones, 1, MTM_ZONE_RADII.length);
     numbers("partLights", part.lights, 0, truck.lights.length - 1);
   }
+  for (const flag of flags) {
+    if (!flag.pos) throw new RangeError(`Flag ${flag.textureName} has no place.`);
+    pair("truckFlagTextureName", flag.textureName);
+    pair("flagPos", vec(flag.pos));
+    if (flag.pole && (flag.pole.x || flag.pole.z || (flag.pole.y ?? 0) < 0)) pair("flagPole", vec(flag.pole));
+    pair("flagSize", `${six(flag.length ?? 3)},${six(flag.height ?? 2)}`);
+    if (flag.part !== undefined && flag.part !== null) numbers("flagPart", [flag.part], 0, parts.length - 1);
+  }
   pair("tireModelBaseName", truck.tireModelBaseName);
   pair("axleModelName", truck.axleModelName);
   pair("shockTextureName", truck.shockTextureName);
@@ -729,6 +758,9 @@ function truckManifest(header: string, truck: Mtm2Trk, parts: readonly Mtm2TrkPa
     for (const key of MTM_WHEEL_KEYS) pair(`${key}.${axis}`, six(truck.wheelAnchors[key]?.[axis]));
   }
   truck.scrapePoints.forEach((point, i) => pair(`Scrape point ${i + 1} body axis x,y,z`, vec(point)));
+  for (const key of Object.keys(MTM_ENGINE_SOUND_LABELS) as (keyof MtmEngineSounds)[]) {
+    if (sounds?.[key]) pair(MTM_ENGINE_SOUND_LABELS[key], sounds[key]!);
+  }
   pair("Instrument Cluster", truck.instrumentCluster);
   lines.push("Wave File", ...truck.waveFiles.map((name) => filled("Wave File", name)));
   pair("Number of Lights", truck.lights.length);

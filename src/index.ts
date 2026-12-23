@@ -53,8 +53,9 @@ export { parseMtmTrkLines, mtmTrkCockpit, MTM_WHEEL_KEYS } from "./truck/mtm-trk
 export type { MtmTrk, MtmTrkLight, MtmTrkDialect } from "./truck/mtm-trk.ts";
 export {
   findTruckManifests, isTr2Name, mtmHingePoint, mtmPartPivot, mtmPartZones, MTM_MAX_PARTS, MTM_ZONE_RADII,
+  MTM_ENGINE_SOUND_LABELS, MTM_FLAG_SIZE_RANGE, MTM_MAX_FLAGS, MTM_NO_SOUND, MTM_STOCK_ENGINE_SOUNDS,
 } from "./truck/tr2.ts";
-export type { MtmTrkPart, MtmPartBox } from "./truck/tr2.ts";
+export type { MtmEngineSounds, MtmTrkFlag, MtmTrkPart, MtmPartBox } from "./truck/tr2.ts";
 export { isCprCarLines, parseCprCarLines, CPR_WHEEL_KEYS_IN_FILE_ORDER } from "./truck/cpr-car.ts";
 export type { CprCar } from "./truck/cpr-car.ts";
 export { detectTruckManifest, parseTruckManifest } from "./truck/manifest.ts";

@@ -53,7 +53,7 @@ Details: [docs/BIN.md](docs/BIN.md), [docs/EVO.md](docs/EVO.md), [docs/TRUCKS.md
 | Format | Games | Contents | Example |
 |---|---|---|---|
 | `.TRK` (truck) | MTM1, MTM2, MTM2.1 | Truck manifest: models, wheels, scrape points, lights | `openphotex read TRUCK2.POD TRUCK/BIGFOOT.TRK` |
-| `.TR2` (truck) | MTM2.2 | Destructible truck: a `.TRK` whose body is a frame and up to 16 parts | `openphotex read CRUSHER.POD CRUSHER.TR2` |
+| `.TR2` (truck) | MTM2.2 | Destructible truck: a `.TRK` whose body is a frame and up to 16 parts, with up to 4 flags and its own engine sounds | `openphotex read CRUSHER.POD CRUSHER.TR2` |
 | `.TRK` (vehicle) | 4x4 Evolution 1 and 2 | Vehicle manifest with specs and paint schemes | `openphotex read TRUCK.POD AJWS.TRK` |
 | `.CAR` | CPR | Car manifest | `openphotex read RACECAR.POD AARACE1.CAR` |
 
