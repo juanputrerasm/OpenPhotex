@@ -163,7 +163,8 @@ test("box inertias are m (a^2 + b^2) / 12 of the full sizes, in the truck's I1, 
   const b = S.createBox([0, 0, 0], [2, 4, 6], 12); // w, h, l
   assert.deepEqual(S.boxInertia(b), [12 * (16 + 4) / 12, 12 * (16 + 36) / 12, 12 * (4 + 36) / 12]);
   assert.deepEqual(Array.from(b.points.slice(0, 6)), [-1, -2, 3, 1, -2, 3]);
-  assert.ok(b.dynamic && !S.createBox([0, 0, 0], [1, 1, 1], 0.5).dynamic, "dynamic from a mass of 1");
+  // 0x5498d5 tests the mass's bits (`jg`), its sign: a cone's 0.093 slugs is a rigid body too.
+  assert.ok(b.dynamic && S.createBox([0, 0, 0], [1, 1, 1], 0.093243).dynamic && !S.createBox([0, 0, 0], [1, 1, 1], 0).dynamic, "dynamic from any mass");
 });
 
 test("a box at rest with nothing on it is not stepped; a dropped one settles on the ground", () => {

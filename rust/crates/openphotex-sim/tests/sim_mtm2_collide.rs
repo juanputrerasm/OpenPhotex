@@ -218,7 +218,9 @@ fn box_inertias_are_m_a2_b2_over_12_of_the_full_sizes() {
     let b = create_box(&[0.0; 3], &[2.0, 4.0, 6.0], 12.0, &[0.0; 3]);
     assert_eq!(box_inertia(&b), [12.0 * (16.0 + 4.0) / 12.0, 12.0 * (16.0 + 36.0) / 12.0, 12.0 * (4.0 + 36.0) / 12.0]);
     assert_eq!(b.points[..6], [-1.0, -2.0, 3.0, 1.0, -2.0, 3.0]);
-    assert!(b.dynamic && !create_box(&[0.0; 3], &[1.0; 3], 0.5, &[0.0; 3]).dynamic, "dynamic from a mass of 1");
+    // 0x5498d5 tests the mass's bits (`jg`), its sign: a cone's 0.093 slugs is a rigid body too.
+    let dynamic = |mass: f64| create_box(&[0.0; 3], &[1.0; 3], mass, &[0.0; 3]).dynamic;
+    assert!(b.dynamic && dynamic(0.093243) && !dynamic(0.0), "dynamic from any mass");
 }
 
 #[test]

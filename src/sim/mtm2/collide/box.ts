@@ -23,7 +23,7 @@ export interface SimBox {
   radius: number;
   /** The SIT box type, for a level box (-1 for a ground box). */
   type: number;
-  /** Stepped as a rigid body once something moves it: mass at least 1 (§14.15, §14.16). */
+  /** Stepped as a rigid body once something moves it: any mass above 0 (§14.15, §14.16). */
   dynamic: boolean;
   /** Body velocity, rates (p, q, r) and angles (theta, phi, psi). */
   bvel: Float64Array;
@@ -68,7 +68,7 @@ export function createBox(
   CORNERS.forEach((c, i) => points.set([c[0] * half[0], c[1] * half[1], c[2] * half[2]], i * 3));
   return {
     pos: [pos[0], pos[1], pos[2]], matrix, vel: [0, 0, 0], half, mass,
-    radius: Math.hypot(half[0], half[1], half[2]), type: -1, dynamic: mass >= 1,
+    radius: Math.hypot(half[0], half[1], half[2]), type: -1, dynamic: mass > 0,
     bvel: new Float64Array(3), rates: new Float64Array(3), euler: Float64Array.from([angles[0], angles[1], angles[2]]),
     force: new Float64Array(3), moment: new Float64Array(3),
     points, depths: new Float64Array(8).fill(-9999), normals: new Float64Array(24).map((_, i) => (i % 3 === 1 ? 1 : 0)),
