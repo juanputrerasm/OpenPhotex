@@ -3,7 +3,7 @@
 */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evoSim, parseEvoParts } from "../src/index.ts";
+import { evoFittedGroups, evoGroupDrawn, evoSim, parseEvoParts } from "../src/index.ts";
 
 const TEXT = [
   "partCount", "3",
@@ -42,4 +42,19 @@ test("fitted parts: drag, torque, weight in pounds and as a share, a lift kit (0
   assert.equal(spec.wheelAnchors[0]![1], -2);
   assert.equal(tireModelBase, null);
   assert.deepEqual(spec.tireCF, base.tireCF);
+});
+
+test("a body's groups: the game's own list always, the rest only with the part that names them (0x5d43f0, 0x5ea8e0)", () => {
+  const parts = parseEvoParts([
+    "partCount", "2",
+    "--- Part 1 ---", "Name", "Bush guard", "Code", "Bushguard", "Models", "BUSHBAR", "Notes", "",
+    "--- Part 2 ---", "Name", "Fog lights", "Code", "FogLights", "Models", "FOGB1 FOGB2", "Notes", "",
+    "signature: 0 0",
+  ].join("\r\n"));
+  const fitted = evoFittedGroups(["bushguard ", "FogLights", "NoSuchPart"], parts);
+  assert.deepEqual([...fitted], ["BUSHBAR", "FOGB1", "FOGB2"]);
+  const drawn = (group: string) => evoGroupDrawn(group, fitted);
+  assert.ok(["Body", "GLASSI", "AXLER", "LIGHTHL", "BushBar", "FOGB2"].every(drawn));
+  assert.ok(!["SNORKEL", "WINCH", "FOGR1", "DRIVER", "MyGroup"].some(drawn));
+  assert.ok(!evoGroupDrawn("BUSHBAR", evoFittedGroups([], parts)) && !evoGroupDrawn("BUSHBAR", evoFittedGroups(["Bushguard"], [])));
 });

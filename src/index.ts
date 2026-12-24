@@ -46,7 +46,7 @@ export { isSmfModel, parseSmf, smfTextureReference } from "./evo/smf.ts";
 export type { SmfModel, SmfGroup, SmfFrame, SmfMaterial } from "./evo/smf.ts";
 export { truckManifestLines, isEvoTrk, isEvoTrkLines, parseEvoTrk, parseEvoTrkLines, trkSpecValue, EVO_WHEEL_KEYS } from "./evo/trk.ts";
 export type { EvoTrk, EvoTrkLight, EvoTrkColor, EvoTrkSpec } from "./evo/trk.ts";
-export { parseEvoParts } from "./evo/parts.ts";
+export { EVO_BASE_GROUPS, evoFittedGroups, evoGroupDrawn, parseEvoParts } from "./evo/parts.ts";
 export type { EvoPart } from "./evo/parts.ts";
 export type { Vec3 } from "./truck/common.ts";
 export { parseMtmTrkLines, mtmTrkCockpit, MTM_WHEEL_KEYS } from "./truck/mtm-trk.ts";
