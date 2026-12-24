@@ -154,3 +154,30 @@ test("texture coordinates: 16.16 texels in a 256-texel square that repeats", () 
   assert.deepEqual(face.u.map(texel), [10, 200, 255.5]);
   assert.deepEqual(face.v.map((x) => Math.round(texel(x) * 65536) / 65536), [1, 128, fixed(255.99998) / 65536]);
 });
+
+test("a second vertex list, a texture cycle's frame time and opacity: a rotor as MTM2's HELI.BIN draws it", () => {
+  const quad = (op: number) => [op, 4, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3];
+  const words = new Words()
+    .int(MRGL.MAGNIFY, 65536)
+    .int(MRGL.VLIST, 0, 5, 0, 0, 0, 2, 0, 0, 4, 0, 0, 6, 0, 0, 8, 0, 0)
+    .int(MRGL.TEXTURECYCLE, 0, 2, 0, 0x400, 0, 0).name("rotor1.raw", 32).name("rotor2.raw", 32)
+    .int(MRGL.VLIST, 0, 4, 10, 1, 1, 12, 1, 1, 14, 1, 1, 16, 1, 1)
+    .int(MRGL.OPACITY, 0x4000)
+    .int(...quad(MRGL.ZXFACETTMAP))
+    .int(MRGL.FACET, 3, 0, 0, 0, 0, 0, 1, 4)
+    .int(...quad(MRGL.UZFACETTTMAP))
+    .int(...quad(MRGL.ZXFACETTMAP))
+    .int(MRGL.EOL);
+  const bin = parseBin(words.bytes());
+  assert.equal(bin.incomplete, false);
+  assert.equal(bin.vertices.length, 27);
+  assert.equal(bin.vertices[5 * 3], 10);
+  const [rotor, mixed, keyed, after] = bin.faces;
+  assert.deepEqual(rotor.vertexIndices, [5, 6, 7, 8]);
+  assert.deepEqual(rotor.textureFrames, ["rotor1.raw", "rotor2.raw"]);
+  assert.equal(rotor.textureFrameSeconds, 1 / 64);
+  assert.equal(rotor.opacity, 64 / 255);
+  assert.deepEqual(mixed.vertexIndices, [5, 6, 4], "a slot the second list left alone keeps the first's point");
+  assert.equal(keyed.opacity, undefined);
+  assert.equal(after.opacity, undefined, "a see-through facet puts the opacity back");
+});

@@ -17,7 +17,7 @@ import {
 } from "../truck/tr2.ts";
 import { encodeWindows1252 } from "../text.ts";
 import type { MtmSit, SitBox, SitCourse, SitFog, SitTruck } from "./sit.ts";
-import { SIT_FOG_HEADER, SIT_LIGHT_HEADER, SIT_LIGHT_HEADER_12, formatSitFogLine } from "./sit.ts";
+import { SIT_FOG_HEADER, SIT_LIGHT_HEADER, SIT_LIGHT_HEADER_12, SIT_MODERN_RAMP_HEADER, formatSitFogLine } from "./sit.ts";
 
 const CRLF = "\r\n";
 
@@ -101,6 +101,8 @@ export interface Mtm2SitRamp {
   bvel?: SitTriple;
   /** p, q, r. Default "0,0,0". */
   rates?: SitTriple;
+  /** Ramps only: a modern ramp's front, centre and rear (whole percents), written as an `M` block right after p,q,r. */
+  modernRamp?: readonly [number, number, number];
 }
 
 /** A *** Boxes *** record: a model, or a checkpoint's extents. */
@@ -238,7 +240,10 @@ export function writeMtm2Sit(sit: Mtm2Sit): Uint8Array {
   for (const vehicle of sit.vehicles) { out.push("*********************************************"); truck(out, vehicle); }
   const ramps = sit.ramps ?? [];
   out.push("*** Ramps ***", String(ramps.length));
-  for (const ramp of ramps) record(out, ramp);
+  for (const ramp of ramps) {
+    record(out, ramp);
+    if (ramp.modernRamp) out.push(SIT_MODERN_RAMP_HEADER, ramp.modernRamp.map((v) => String(Math.trunc(v))).join(","));
+  }
   out.push("*** Boxes ***", String(sit.boxes.length));
   for (const box of sit.boxes) {
     record(out, box);
@@ -405,7 +410,7 @@ export function mtm2SitFromParsed(sit: MtmSit): Mtm2Sit {
     weatherMask: sit.weatherMask ?? undefined,
     yourTruck: truckOf(player),
     vehicles: sit.trucks.filter((t) => !t.playerSlot).map(truckOf),
-    ramps: sit.boxes.filter((b) => b.type === 99).map(placement),
+    ramps: sit.boxes.filter((b) => b.type === 99).map((b) => ({ ...placement(b), ...(b.modernRamp ? { modernRamp: b.modernRamp } : {}) })),
     boxes: sit.boxes.filter((b) => b.type !== 99 && b.type !== 98).map((b) => ({
       ...placement(b), type: b.type, flags: b.flags, priority: b.priority ?? 0,
       hitSound: b.hitSound ?? undefined, loopSound: b.loopSound ?? undefined,

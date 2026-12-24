@@ -108,6 +108,7 @@ export type { HeightGrid, CellSplit } from "./terrain/height.ts";
 export {
   parseMtmSit, parseMtmLvl, parseTexList, parseTty, detectSitOrigin, sitTrackTypeName, sitWorldTriplet, sitFeetTriplet,
   BOX_LIGHT, BOX_MOVING, parseSitLight, SIT_LIGHT_HEADER, SIT_LIGHT_HEADER_12, BOX_FOG, parseSitFog, formatSitFogLine, SIT_FOG_HEADER,
+  parseSitModernRamp, SIT_MODERN_RAMP_HEADER, SIT_MODERN_RAMP_MIN, SIT_MODERN_RAMP_MAX, SIT_MODERN_RAMP_DEFAULT,
   MTM2_SITUATION_EXTENSIONS, mtm2SituationExtension, isMtm2V6Situation,
 } from "./mtm/sit.ts";
 export type { Mtm2SituationExtension } from "./mtm/sit.ts";

@@ -33,17 +33,20 @@ The walk also encodes these rules:
 - **Texture names:** `MRGL_TEXTURE` has a 16-byte name and `MRGL_TEXTURE64` a 64-byte one. The fork caps stored names at 31 characters (`BIN_TEXTURE_NAME_MAX`), and a full 64-byte name has no NUL. `MRGL_TEXTURECYCLE`'s first frame name becomes the current texture.
 - **`MRGL_COLOR`:** sets the colour for the flat `0x19` faces that follow and **does not clear the texture**. Traxx's editor does clear it, which ends texture mapping partway through a model. JSPod established the correct behaviour against real models.
 - **One-based indices:** a face whose indices are out of range as zero-based but valid as one-based is corrected (`oneBased`). Any other out-of-range face is dropped.
+- **A second vertex list:** `MRGL_VLIST` writes its points into the engine's vertex table from its slot word on (MTM2 `MONSTER.EXE` 0x4ed910), over the points there, and the faces after it draw the new ones. `parseBin` puts them at the end of `vertices` and gives those faces their indices there. MTM2's `HELI.BIN` is the one stock model with any: two four-point lists, one for each rotor.
+- **`MRGL_TEXTURECYCLE`:** opcode, 0, the frame count, the frame shown, **the time one frame lasts** (16.16 seconds, `textureFrameSeconds`), the cycle's clock and a changed flag, then the names, 32 bytes each. The engine adds the frame's time to the clock each time the model is drawn and shows frame `clock / time mod count` (0x4f0f50). Stock and community models use 1/64 s (the helicopter's rotors) to 0.667 s (warning lamps).
+- **`MRGL_OPACITY`:** 16.16, taken as 0 to 255 (0x4f31a0), in force until the next one or until a see-through facet (`UZFACETTTMAP`, `TTFACET`), which draws opaque and puts it back to 255. Of the mapped facets here only `ZXFACETTMAP` (56, colour-keyed as `0x33` is) is drawn by it: `opacity`. The rotors are at 0x4000, 64 of 255.
 - **Bad corner counts:** a face with an implausible corner count consumes only its count word, exactly as every earlier decoder read it.
 
 ## Evidence
 
 The code was consolidated from JSTrackViewer's, JSTruckViewer's and JSPod's decoders, which had diverged by up to 942 lines. Three findings settled the differences:
 
-- **The walks agree on real data.** On all 2,335 stock and community models (2,277 geometry, 53 animated), all three walks produce the same faces and none stops early. The records they disagreed on never occur: a second vertex list, `MRGL_OUTLINE`, `MRGL_KEYFRAME`, and opcodes with no handling. JSTrackViewer's engine-derived walk is therefore the canonical one, being identical on the data and strictly safer on the unknown.
+- **The walks agree on real data.** On all 2,335 stock and community models (2,277 geometry, 53 animated), all three walks produce the same faces and none stops early. The records they disagreed on never occur in what they drew: `MRGL_OUTLINE`, `MRGL_KEYFRAME`, and opcodes with no handling. JSTrackViewer's engine-derived walk is therefore the canonical one, being identical on the data and strictly safer on the unknown.
 - **The adapters are exact.** Each viewer's adapter reproduces its old decoder **bit for bit** on every model: JSTrackViewer under the MTM2, Hellbender and Terminal Velocity scales, JSPod under two, and JSTruckViewer. Every stock model walks to `MRGL_EOL` (`test/stock.test.ts`).
 - **Animated models are frame lists.** All 53 animated models carry a frame count, a magnify word (6,553 to 131,072), a zero vertex count and `MRGL_EOL`. Their frame names agree across decoders. JSTruckViewer's reading of them as geometry never produced any.
 
-Twelve face opcodes occur in the corpus: `FACET` (5), `GFACET` (6), `FACETTMAP` (14), `TTFACET` (15), `FACETTTMAP` (17), `ZFACETTMAP` (24), `ZFACET` (25), `ZPFACETTMAP` (34), `ZGFACETTMAP` (41), `UZFACETTTMAP` (51), `UZFACETTMAP` (52) and `MATFACET` (64). The legacy colour-keyed transparent types are `0x11` and `0x33` (`BIN_TRANSPARENT_FACE_TYPES`).
+Thirteen face opcodes occur in the corpus: `ZXFACETTMAP` (56, `HELI.BIN`'s rotors only), `FACET` (5), `GFACET` (6), `FACETTMAP` (14), `TTFACET` (15), `FACETTTMAP` (17), `ZFACETTMAP` (24), `ZFACET` (25), `ZPFACETTMAP` (34), `ZGFACETTMAP` (41), `UZFACETTTMAP` (51), `UZFACETTMAP` (52) and `MATFACET` (64). The legacy colour-keyed transparent types are `0x11`, `0x33` and `0x38` (`BIN_TRANSPARENT_FACE_TYPES`).
 
 ## Scale
 

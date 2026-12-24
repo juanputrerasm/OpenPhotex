@@ -248,7 +248,7 @@ const SIT_FULL = [
   "!ambient sound,track length,weather mask", "3, 12000.5 ,511",
   "*** Ramps ***", "2",
   ...sitBox(["ipos", "-10.5, 20, 30.25", "theta,phi,psi", "1,2,3", "model", "models\\ramp.bin", "length,width,height", "10.5,20.5,-3.5", "mass", "abc"]),
-  ...sitBox(["ipos", "100,0.5,-100", "theta,phi,psi", "0x10,+5e2x,Infinity", "length,width,height", "1e400,2,3"]),
+  ...sitBox(["ipos", "100,0.5,-100", "theta,phi,psi", "0x10,+5e2x,Infinity", "length,width,height", "1e400,2,3", "p,q,r", "0,0,0", "Mramp front,centre,rear", "150, -4x"]),
   "*** Boxes ***", "6",
   ...sitBox(["ipos", "1,2,3", "!type,flags", "6,3", "model", "MODELS\\CHECK.BIN", "@sound effect entries", "NULL.WAV", " crash.wav "]),
   ...sitBox(["ipos", "4,5,6", "!type,flags", "12", "Llight rad,hgt,r,g,b,glow,glowRad,coneLen,coneRim,coneBase,bright,aimOff,allWx", "5000,9,0.5,x,1,2.7,6,125,10,3.5,2.13,0,1,99", "priority", "2"]),

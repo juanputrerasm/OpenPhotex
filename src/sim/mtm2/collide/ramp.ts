@@ -21,10 +21,12 @@ export interface SimRamp {
   cosPsi: number;
   /** Body-to-world rotation, row-major. */
   matrix: Float64Array;
+  /** Community Patch 4: a modern ramp's front, centre and rear values, percent (cp4/modern-ramp.ts); absent on a plain one. */
+  modern?: readonly [number, number, number];
 }
 
 /** A ramp from its SIT record, sized by its model's bounds when it has one. Null without a position. */
-export function createRamp(src: Omit<LevelBoxSource, "type">, bounds: ModelBounds | null = null): SimRamp | null {
+export function createRamp(src: Omit<LevelBoxSource, "type"> & { modernRamp?: readonly [number, number, number] | null }, bounds: ModelBounds | null = null): SimRamp | null {
   if (!src.positionFt) return null;
   let length: number, width: number, height: number;
   if (bounds) {
@@ -40,6 +42,7 @@ export function createRamp(src: Omit<LevelBoxSource, "type">, bounds: ModelBound
     pos: [src.positionFt[0], src.positionFt[1], src.positionFt[2]], width, length, height,
     radius: Math.sqrt(height * height + (width / 2) ** 2 + (length / 2) ** 2),
     sinPsi: Math.sin(src.psi), cosPsi: Math.cos(src.psi), matrix,
+    ...(src.modernRamp ? { modern: src.modernRamp } : {}),
   };
 }
 

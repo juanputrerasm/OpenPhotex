@@ -43,7 +43,7 @@ export const MRGL = {
 /** Facets with per-corner texture coordinates. MATFACET also takes the current material. */
 export const BIN_MAPPED_FACETS: ReadonlySet<number> = new Set<number>([
   MRGL.FACETTTMAP, MRGL.ZFACETTMAP, MRGL.ZPFACETTMAP, MRGL.ZGFACETTMAP, MRGL.UZFACETTTMAP,
-  MRGL.UZFACETTMAP, MRGL.FACETTMAP, MRGL.MATFACET,
+  MRGL.UZFACETTMAP, MRGL.FACETTMAP, MRGL.MATFACET, MRGL.ZXFACETTMAP,
 ]);
 /** Facets with vertex indices only. */
 export const BIN_UNMAPPED_FACETS: ReadonlySet<number> = new Set<number>([MRGL.FACET, MRGL.ZFACET, MRGL.GFACET, MRGL.TTFACET]);
@@ -51,7 +51,7 @@ const MAPPED_FACETS = BIN_MAPPED_FACETS;
 const UNMAPPED_FACETS = BIN_UNMAPPED_FACETS;
 
 /** Legacy transparent (colour-keyed) face types, for faces with no material. */
-export const BIN_TRANSPARENT_FACE_TYPES: ReadonlySet<number> = new Set([0x11, 0x33]);
+export const BIN_TRANSPARENT_FACE_TYPES: ReadonlySet<number> = new Set([0x11, 0x33, 0x38]);
 /** The untextured face type that takes its colour from the preceding MRGL_COLOR. */
 export const BIN_SOLID_FACE_TYPE = 0x19;
 
@@ -171,6 +171,10 @@ export interface BinFace {
   textureOpcode: number | null;
   /** MRGL_TEXTURECYCLE: every frame's texture name in order (the first is `textureName`); absent otherwise. */
   textureFrames?: string[];
+  /** MRGL_TEXTURECYCLE: how long each frame is shown, seconds (the record's 16.16 word at +0x10); absent without a cycle or when not above 0. */
+  textureFrameSeconds?: number;
+  /** MRGL_OPACITY in force, 0 to under 1, on the one mapped facet that is drawn by it (ZXFACETTMAP); absent when opaque. */
+  opacity?: number;
   /** The current MRGL_COLOR, 0xRRGGBB (COLORREF bytes), when the face was read. */
   solidColor: number;
   /** Index into `materials` (MATFACET only), or null. */
@@ -296,6 +300,11 @@ function walk(r: Reader, model: BinModel): void {
   let texture = "";
   let textureOpcode: number | null = null;
   let textureFrames: string[] | null = null;
+  let textureFrameSeconds = 0;
+  // The engine's 0 to 255 opacity (MTM2 MONSTER.EXE 0x64467c), kept from facet to facet.
+  let opacity = 0xff;
+  // Where each slot of the engine's vertex table is in `vertices`: itself, until a second vertex list writes over some.
+  let slots: number[] | null = null;
   let solidColor = 0;
   let material: number | null = null;
   let material2: number | null = null;
@@ -313,8 +322,32 @@ function walk(r: Reader, model: BinModel): void {
       // how new engine opcodes once truncated models in silence.
       case MRGL.EOL:
         return;
-      // A second vertex list; the first is part of the header.
-      case MRGL.VLIST:
+      /*
+        A second vertex list; the first is part of the header. The engine transforms it into its vertex table from
+        the record's slot on (0x4ed910), over what was there, and the facets that follow draw the new points: MTM2's
+        HELI.BIN draws each of its two rotors so. The points go at the end of `vertices`, and later faces index them there.
+      */
+      case MRGL.VLIST: {
+        if (recordInts(token, r) <= 0) return stop(`record type ${token} runs past the end of the file`);
+        const slot = r.int();
+        const n = r.int();
+        const words = new Int32Array(n * 3);
+        for (let i = 0; i < words.length; i++) words[i] = r.int();
+        const base = model.vertices.length / 3;
+        if (slot < 0 || slot + n > MAX_VERTICES || base + n > MAX_VERTICES) break;
+        const joined = new Int32Array(model.vertices.length + words.length);
+        joined.set(model.vertices);
+        joined.set(words, model.vertices.length);
+        model.vertices = joined;
+        slots ??= Array.from({ length: vertexCount }, (_, i) => i);
+        while (slots.length < slot + n) slots.push(-1);
+        for (let i = 0; i < n; i++) slots[slot + i] = base + i;
+        break;
+      }
+      case MRGL.OPACITY:
+        if (r.remaining() < 4) return stop(`record type ${token} runs past the end of the file`);
+        opacity = Math.min(0xff, Math.max(0, r.int() >> 8));
+        break;
       case MRGL.OUTLINE: {
         const ints = recordInts(token, r);
         if (ints <= 0) return stop(`record type ${token} runs past the end of the file`);
@@ -369,7 +402,11 @@ function walk(r: Reader, model: BinModel): void {
         if (r.remaining() < 24) return stop("truncated MRGL_TEXTURECYCLE");
         r.skip(4);
         const num = r.int();
-        r.skip(16);
+        // The frame shown and its clock are the engine's own (0 in the file); between them, the time one frame lasts.
+        r.skip(4);
+        const frameTime = r.int();
+        r.skip(8);
+        textureFrameSeconds = frameTime > 0 ? frameTime / 65536 : 0;
         if (num < 0 || num > 1024) return stop("implausible MRGL_TEXTURECYCLE count");
         // The frames' names, 32 bytes each; the first is the texture in effect.
         if (r.remaining() >= num * 32) {
@@ -422,9 +459,20 @@ function walk(r: Reader, model: BinModel): void {
         if (MAPPED_FACETS.has(token) || UNMAPPED_FACETS.has(token)) {
           const isMat = token === MRGL.MATFACET;
           const face = readFace(r, token, offset, MAPPED_FACETS.has(token), texture, textureOpcode, solidColor,
-            isMat ? material : null, isMat ? material2 : null, vertexCount);
+            isMat ? material : null, isMat ? material2 : null, slots?.length ?? vertexCount);
+          // The see-through facets draw opaque and put the opacity back (0x4f2610, 0x4ef480).
+          if (token === MRGL.UZFACETTTMAP || token === MRGL.TTFACET) opacity = 0xff;
+          if (face && slots) {
+            const at = face.vertexIndices.map((i) => slots![i]);
+            if (at.some((i) => i < 0)) break;
+            face.vertexIndices = at;
+          }
           if (face) {
-            if (textureFrames && textureFrames.length > 1) face.textureFrames = textureFrames;
+            if (textureFrames && textureFrames.length > 1) {
+              face.textureFrames = textureFrames;
+              if (textureFrameSeconds > 0) face.textureFrameSeconds = textureFrameSeconds;
+            }
+            if (token === MRGL.ZXFACETTMAP && opacity < 0xff) face.opacity = opacity / 0xff;
             model.faces.push(face);
           }
           break;
