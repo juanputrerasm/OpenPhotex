@@ -26,6 +26,7 @@ export * from "./truck/controls.ts";
 export * from "./truck/drivetrain.ts";
 export { stepTruck, postStepTruck, tireGeometry, probeGround, lateralCoefficient, truckWeight } from "./truck/dynamics.ts";
 export type { StepContext } from "./truck/dynamics.ts";
+export type { WheelDrive, WheelForce, WheelHook } from "./truck/wheel-hook.ts";
 export { solveHullContacts } from "./truck/contacts.ts";
 export { fluidAreas, hullFaceWaterArea, wheelWaterAreas, SPLASH_SPEED } from "./truck/water-drag.ts";
 export { OBJECT_DRY_SURFACE, tireOnObject, objectSurfaceValue, inWaterForSound } from "./truck/object-support.ts";

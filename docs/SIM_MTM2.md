@@ -48,6 +48,7 @@ plain arrays and objects, so a state can be posted between workers or saved as i
 | `truck/recovery.ts` | the stuck timer, the player reset, the helicopter lift-off and flight, the Helicopter key |
 | `truck/water-drag.ts` | `fluidAreas`: density times area per body axis from submerged wheels and hull faces, the rest at air density; the splash flag |
 | `truck/object-support.ts` | the game's in-water rule for the sounds (`inWaterForSound`, retail 0x41bbd0: a hub under the water there, or a tire on the ground on 300 or 1300); and a host choice that is not the game's, StepContext `dryOnObjects` (OpenMTM2's): a tire held up by anything but the terrain reads Default (0) in place of the terrain's water or deep water (`tireOnObject`, `objectSurfaceValue`) |
+| `truck/wheel-hook.ts` | not the game's: what a host's `wheelHook` sees and may change of each wheel ("A wheel hook") |
 | `collide/truck-pair.ts` | what the truck-box pair tests share: the contact record, the pushable force law, last step's hubs |
 | `../cp4/rules.ts` | Community Patch 4's rules (`CP4_RULES`, `CP4_CLASSIC_RULES`, `cp4Substeps`) |
 | `../cp4/coll-shape.ts` | CP4's collision shapes: k-DOP hull test, grid, ray, tire-cylinder and point queries |
@@ -305,6 +306,19 @@ Why they exist: §14.7's damping uses `q_bar` floored at its value at 150 ft/s. 
 pitch in the air with a time constant of about 0.55 s (about 9,100 lb ft per rad/s on 5,000 slug ft²) and roll
 with about 0.66 s, so a truck can't turn much past half a flip from a ramp's take-off rate. The pedals do nothing to
 the body in the air, and at full lock the truck circles at about 1 rad/s.
+
+### A wheel hook
+
+StepContext `wheelHook` (`sim/mtm2/truck/wheel-hook.ts`) gives a host a say in each wheel's drive in `stepTruck`. No
+game has it; it is what OpenMTM2's extensions change physics through. Left out, or doing nothing, the step is the
+game's to the bit.
+
+| Call | When | May change |
+|---|---|---|
+| `beforeDrive(wheel)` | Every wheel in turn. On the ground: once the engine has followed the wheel, before the brake and drive forces. In the air: before the engine winds down | `brake`; on the ground also `torqueRpm` and `torqueScale` |
+| `afterDrive(wheel, force)` | The same wheel, on the ground only, once its force is held to the tire's limit | `force` (used as given), `spin`, `gripScale` (on the grip left for cornering) |
+
+The host decides which trucks get a hook. The 4x4 Evolution and CART Precision Racing steps have none.
 
 ## Summit Rumble
 
