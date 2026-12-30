@@ -185,7 +185,8 @@ export function parseMtmReplay(input: Uint8Array | string): MtmReplay | null {
   i++; // "vehicleCount"
   const vehicleCount = parseInt(lines[i++] ?? "0", 10) || 0;
   const vehicles: MtmReplayVehicle[] = [];
-  for (let v = 0; v < vehicleCount; v++) vehicles.push({ truck: lines[i++] ?? "", driver: lines[i++] ?? "" });
+  // Both lists end with the file, whatever a damaged one counts.
+  for (let v = 0; v < vehicleCount && i < lines.length; v++) vehicles.push({ truck: lines[i++] ?? "", driver: lines[i++] ?? "" });
   i++; // "detailLevel"
   const detailLevel = parseInt(lines[i++] ?? "0", 10) || 0;
   i += 2; // "demoRecordPtr", its value
@@ -196,7 +197,7 @@ export function parseMtmReplay(input: Uint8Array | string): MtmReplay | null {
   i++; // "Original object locations"
   const objectCount = parseInt(lines[i++] ?? "0", 10) || 0;
   const objects: MtmReplay["objects"] = [];
-  for (let o = 0; o < objectCount; o++) {
+  for (let o = 0; o < objectCount && i < lines.length; o++) {
     const n = numbers(lines[i++]);
     objects.push([n[0] ?? 0, n[1] ?? 0, n[2] ?? 0, n[3] ?? 0, n[4] ?? 0, n[5] ?? 0]);
   }

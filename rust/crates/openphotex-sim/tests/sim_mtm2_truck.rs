@@ -80,7 +80,7 @@ fn grip_and_torque_gains_by_driver() {
 }
 
 fn driver(human: bool, auto_shift: bool, difficulty: i32, sonic_track: bool, ai_speed: Option<f64>) -> TorqueDriver {
-    TorqueDriver { human, auto_shift, difficulty, sonic_track, ai_speed }
+    TorqueDriver { human, auto_shift, difficulty, sonic_track, ai_speed, ..Default::default() }
 }
 
 #[test]

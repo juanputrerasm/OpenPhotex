@@ -105,3 +105,10 @@ test("the crush block carries each top-crush car's share, after the records wher
   // A file without the block has none.
   assert.equal(parseMtmReplay(writeMtmReplay(replay))!.crush, undefined);
 });
+
+test("a damaged replay's counts end with the file", () => {
+  const huge = parseMtmReplay("demoLevel\r\nX.SIT\r\nweather\r\n0\r\nvehicleCount\r\n99999999999\r\nA.TRK\r\nBob")!;
+  assert.deepEqual(huge.vehicles, [{ truck: "A.TRK", driver: "Bob" }]);
+  const objects = parseMtmReplay("demoLevel\r\nX\r\nweather\r\n0\r\nvehicleCount\r\n0\r\ndetailLevel\r\n0\r\np\r\n0\r\nc\r\n0\r\nl\r\n99999999999\r\n1,2,3,4,5,6")!;
+  assert.deepEqual(objects.objects, [[1, 2, 3, 4, 5, 6]]);
+});

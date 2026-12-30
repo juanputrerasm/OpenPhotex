@@ -23,6 +23,7 @@
                     for a mapped facet, u and v
     MRGL_EOL
 */
+import { encodeWindows1252 } from "../text.ts";
 import { BIN_MAPPED_FACETS, BIN_UNMAPPED_FACETS, MRGL } from "./bin.ts";
 
 const FIXED = 65536;
@@ -93,7 +94,7 @@ export interface BinWriteResult {
  * Write an MRGL .BIN.
  *
  * @throws RangeError for a facet opcode parseBin does not read, a face with fewer than three
- *   corners, or a vertex index outside the model.
+ *   corners, a vertex index outside the model, or a texture name windows-1252 cannot store.
  */
 export function writeBin(model: BinWriteModel): BinWriteResult {
   const vertices = model.vertices;
@@ -108,7 +109,9 @@ export function writeBin(model: BinWriteModel): BinWriteResult {
     const mapped = BIN_MAPPED_FACETS.has(group.opcode);
     if (!mapped && !BIN_UNMAPPED_FACETS.has(group.opcode)) throw new RangeError(`MRGL record ${group.opcode} is not a facet this writer emits.`);
     if (group.texture !== texture) {
-      const name = new TextEncoder().encode(group.texture);
+      // One byte per letter, as parseBin reads them.
+      const name = encodeWindows1252(group.texture);
+      if (typeof name === "number") throw new RangeError(`"${group.texture[name]}" cannot be written in a texture name (windows-1252).`);
       const long = name.length > SHORT_TEXTURE_BYTES;
       out.u32(long ? MRGL.TEXTURE64 : MRGL.TEXTURE).u32(0).fixedString(name, long ? 64 : 16);
       texture = group.texture;

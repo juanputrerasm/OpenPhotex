@@ -176,6 +176,18 @@ export function synthetic(ctx) {
   ctx.synthetic("mod-render-synthetic", mod, () => renderSummary(lib.renderMod(lib.parseMod(mod), RENDER)), RENDER);
   const opts = { sampleRate: 8000, separation: 1, maxSeconds: 3 };
   ctx.synthetic("mod-render-opts", mod, () => renderSummary(lib.renderMod(lib.parseMod(mod), opts)), opts);
+  // Pattern loops (nested over two channels, ended by a jump back), delays over slides and an arpeggio, one effect at a time.
+  const flow = mod.slice();
+  flow.fill(0, 1084, 1084 + 2048);
+  const at = (r, c, s, period, e, x) => {
+    const o = 1084 + (r * 4 + c) * 4;
+    flow.set([(s & 0xf0) | (period >> 8), period & 255, ((s & 15) << 4) | e, x], o);
+  };
+  flow[950] = 1;
+  at(0, 0, 1, 428, 0xf, 2); at(1, 0, 1, 428, 0xe, 0x60); at(1, 1, 1, 381, 0, 0x47); at(2, 1, 0, 0, 0xe, 0x60); at(3, 1, 0, 0, 0xe, 0x62);
+  at(4, 0, 0, 0, 0xe, 0x61); at(4, 1, 0, 0, 0xe, 0xb3); at(5, 0, 0, 0, 0xe, 0xe3); at(5, 1, 0, 0, 0xe, 0x15); at(5, 2, 1, 254, 0, 0x37);
+  at(5, 3, 1, 340, 0xa, 0x04); at(6, 0, 0, 0, 0xe, 0xe2); at(6, 1, 0, 0, 0xe, 0x91); at(6, 2, 0, 0, 0xe, 0xa1); at(7, 2, 0, 0, 0xb, 0);
+  ctx.synthetic("mod-render-flow", flow, () => renderSummary(lib.renderMod(lib.parseMod(flow), opts)), opts);
   ctx.synthetic("mod-truncated", mod.slice(0, 1200), () => modSummary(lib.parseMod(mod.slice(0, 1200))));
   ctx.synthetic("mod-channels", null, () => ["M.K.", "6CHN", "FLT8", "12CH", "00CH", "1CH", "xxxx"].map((s) => lib.modChannels(s)));
 

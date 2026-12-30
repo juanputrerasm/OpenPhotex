@@ -34,6 +34,8 @@ export interface ContactBody {
    * less it. Absent (or zero) for every surface that does not move, as the game.
    */
   contactVel?: ArrayLike<number>;
+  /** A prop turning about its own centre of gravity (`Mtm2Rules.hitSpin`): two contacts share the weight by the lever rule. */
+  cogOn?: boolean;
 }
 
 export interface ContactResult {
@@ -42,6 +44,8 @@ export interface ContactResult {
   moment: [number, number, number];
   /** Contacts in this step's list (before keeping four). */
   count: number;
+  /** The surface friction coefficient under the last contact in use; absent with none. */
+  mu?: number;
 }
 
 type V = [number, number, number];
@@ -141,6 +145,7 @@ export function solveHullContacts(
     const a = Math.abs(dot(u, sub(q, c1.world)));
     const b = Math.abs(len(sub(c2.world, c1.world)) - a);
     shares = a + b === 0 ? [0.5, 0.5] : [a / (a + b), b / (a + b)];
+    if (s.cogOn) shares.reverse();
   } else if (k >= 3) {
     const q = originOnPlane(pos, c1.world, planeN);
     const e12 = sub(c2.world, c1.world);
@@ -227,9 +232,8 @@ export function solveHullContacts(
     const u = add(vt, v);
     // The game samples the surface at the truck position plus the unrotated body point.
     const type = surfaceType(ground.surface(pos[0] + c.body[0], pos[1] + c.body[1], pos[2] + c.body[2]));
-    let limit = friction
-      ? N[i] * friction.factor * friction.mu(type) * weather
-      : N[i] * 0.5 * surfaceMu(type) * weather;
+    out.mu = friction ? friction.mu(type) : surfaceMu(type);
+    let limit = N[i] * (friction ? friction.factor : 0.5) * out.mu * weather;
     if (limit < 0) limit = 0;
     const sp = len(u);
     let f: V;

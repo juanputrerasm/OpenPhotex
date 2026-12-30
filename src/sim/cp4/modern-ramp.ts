@@ -1,6 +1,7 @@
 /*
-  Community Patch 4 beta 0.55's modern ramps (OpenMTM2 docs/CP4_EXE_ANALYSIS.md 25.2, read from the hotfix 3
-  executable, 0x14021c700; its author published no source code). A ramp whose SIT record has an `M` block ("Mramp
+  Community Patch 4's modern ramps (OpenMTM2 docs/CP4_EXE_ANALYSIS.md 25.2, read from the beta 0.55 hotfix 3
+  executable, 0x14021c700, with the changes of beta 0.56 hotfix 2, 0x140301200, docs/CP4_056_FEATURES.md 5.3; its author
+  published no source code). A ramp whose SIT record has an `M` block ("Mramp
   front,centre,rear") keeps the truck's nose from dropping at its lip and launches it as the three values say:
 
   - while an axle on the ground stands on the ramp, the ramp holds the truck;
@@ -9,6 +10,11 @@
   - when both axles are in the air and the rear one is past the lip, the ramp lets go, once: a nose that is dropping
     stops, then each axle's speed upward takes (value / 100 - 1) of the ramp's own launch speed (the speed up the ramp
     times its slope), front and rear, and the truck's own the centre's. 100, 100, 100 adds nothing.
+
+  Beta 0.56: a rear axle still on something level with the lip (a box or another ramp behind it) is in the air too, but
+  only a ramp with values of its own then launches; a truck standing steeper than 60 degrees is neither turned nor
+  launched; and an axle off the ramp's plan is as high as its tires' bottom, when they stand on a thing the ground's height
+  does not know or the ramp's foot is off the ground.
 
   It runs once after the physics, on every truck. A truck's pitch is `rates[1]`, positive with the nose going down.
 */
@@ -22,6 +28,12 @@ export const MODERN_RAMP_ALIGN_S = 0.08;
 /** How much of what the physics did to the last pitch rate is taken off the next. */
 const ALIGN_LEAD = 0.5;
 const ARM_MIN = 1e-4;
+/** The least of the wheelbase the axles' arms are apart level, for the pitch to mean anything: 60 degrees. */
+const ARM_SHARE = 0.5;
+/** A rear tire's bottom this far under the lip still leaves the ramp; a ramp's foot this far off the ground is raised. */
+const LIP_FT = 2, RAISED_FT = 2;
+/** A tire's bottom this far over the ground stands on something else, feet. */
+const OFF_GROUND_FT = 0.6;
 
 /** What a truck's ramps remember between two calls. */
 export interface ModernRampState {
@@ -49,6 +61,14 @@ function standsOn(r: SimRamp, p: ArrayLike<number>, tireFt: number, worldFt?: nu
   const { across, back } = onPlan(r, p[0], p[2], worldFt), half = r.length * 0.5;
   return Math.abs(across) <= r.width * 0.5 && back <= half
     && (-half <= back || (-half - tireFt <= back && r.pos[1] + r.height - tireFt <= p[1]));
+}
+
+/** The height under an axle at `p`, for the slope the truck stands on: the ground's, or where its tires' bottom is. */
+function heightUnder(r: SimRamp, p: ArrayLike<number>, tireFt: number, down: boolean, groundFt: number, worldFt?: number): number {
+  const { across, back } = onPlan(r, p[0]!, p[2]!, worldFt), bottom = p[1]! - tireFt;
+  if (!(Math.abs(across) > r.width * 0.5 || Math.abs(back) > r.length * 0.5) || !(bottom - groundFt > OFF_GROUND_FT)) return groundFt;
+  if (down) return bottom;
+  return r.pos[1] - groundFt <= RAISED_FT ? groundFt : Math.min(bottom, r.pos[1]);
 }
 
 /**
@@ -90,18 +110,22 @@ export function stepModernRamps(
   else if (m.held) {
     const r = m.held, half = r.length * 0.5;
     const at = onPlan(r, rear[0], rear[2], worldFt);
-    const inAir = !frontDown && !rearDown && at.back <= half && Math.abs(at.across) <= r.width * 0.5 + tire;
+    const flying = !frontDown && (!rearDown || rear[1] - tire >= r.pos[1] + r.height - LIP_FT);
+    const inAir = flying && at.back <= half && Math.abs(at.across) <= r.width * 0.5 + tire;
     // In the air over the ramp still: it holds on until the rear axle is a tire past the lip.
     if (!inAir || !(-half - tire <= at.back || -half <= onPlan(r, front[0], front[2], worldFt).back)) {
       m.held = null;
-      if (inAir) leaving = r;
+      if (inAir && !(rearDown && r.modern!.every((v) => v === 100))) leaving = r;
     }
   }
   if (!m.held) m.overFoot = false;
   else if (m.held !== before) m.overFoot = onPlan(m.held, rear[0], rear[2], worldFt).back > m.held.length * 0.5;
 
   const v = turn(M, s.bvel[0], s.bvel[1], s.bvel[2]);
+  const wheelbase = Math.abs(p.hubs[0][2] - p.hubs[2][2]);
+  const upright = wheelbase > 0 && Math.abs(armF - armR) >= wheelbase * ARM_SHARE;
   if (leaving) {
+    if (!upright) return;
     const r = leaving;
     // The nose would drop: it does not.
     if ((armF - armR) * s.rates[1] < 0) s.rates[1] = 0;
@@ -117,7 +141,7 @@ export function stepModernRamps(
     return;
   }
   const r = m.held;
-  if (!r || !m.overFoot || Math.abs(armF - armR) < ARM_MIN || !(v[0] * r.sinPsi + v[2] * r.cosPsi > 0)) return;
+  if (!r || !m.overFoot || !upright || !(v[0] * r.sinPsi + v[2] * r.cosPsi > 0)) return;
   const noseUp = armF - armR > 0 ? 1 : -1;
   const nose = turn(M, 0, 0, p.hubs[0][2] < p.hubs[2][2] ? -1 : 1), level = Math.hypot(nose[0], nose[2]);
   const pitch = Math.atan2(nose[1], level);
@@ -125,7 +149,8 @@ export function stepModernRamps(
   if (onPlan(r, front[0], front[2], worldFt).back < -r.length * 0.5) {
     if (level > 0 && r.length > 0) slope = Math.atan(((nose[0] * r.sinPsi + nose[2] * r.cosPsi) / level) * (r.height / r.length));
   } else {
-    slope = Math.atan2(groundAt(front[0], front[2]) - groundAt(rear[0], rear[2]), Math.hypot(front[0] - rear[0], front[2] - rear[2]));
+    const under = (a: V3, down: boolean) => heightUnder(r, a, tire, down, groundAt(a[0], a[2]), worldFt);
+    slope = Math.atan2(under(front, frontDown) - under(rear, rearDown), Math.hypot(front[0] - rear[0], front[2] - rear[2]));
   }
   const err = slope - pitch;
   let rate = err / MODERN_RAMP_ALIGN_S;

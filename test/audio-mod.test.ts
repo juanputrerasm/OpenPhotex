@@ -69,3 +69,32 @@ test("the mix: a channel's level falls with the square root of the channel count
   const level = peak(four.left);
   assert.ok(level > 0 && Math.abs(level - (MOD_MIX_GAIN / 2) * 0.5 * (100 / 128)) < 0.02, `${level}`);
 });
+
+test("a pattern loop (E6x) plays its rows again and the song goes on", () => {
+  // Rows 0 to 3 three times, then the other 60.
+  const loop = parseMod(makeMod([{ row: 0, channel: 0, period: 428, sample: 1, effect: 0xe, param: 0x60 }, { row: 3, channel: 0, period: 0, sample: 0, effect: 0xe, param: 0x62 }]))!;
+  assert.equal(renderMod(loop, { sampleRate: 8000 }).left.length, (3 * 4 + 60) * 6 * 160);
+  // A jump back to the start after the loop is still where the song loops.
+  const jump = parseMod(makeMod([{ row: 3, channel: 0, period: 0, sample: 0, effect: 0xe, param: 0x61 }, { row: 7, channel: 1, period: 0, sample: 0, effect: 0xb, param: 0 }]))!;
+  const out = renderMod(jump, { sampleRate: 8000 });
+  assert.equal(out.left.length, (2 * 4 + 4) * 6 * 160);
+  assert.equal(out.loopStartFrame, 0);
+  // Two channels looping on one row with different counts: six passes until neither jumps back.
+  const both = parseMod(makeMod([{ row: 1, channel: 0, period: 0, sample: 0, effect: 0xe, param: 0x61 }, { row: 1, channel: 1, period: 0, sample: 0, effect: 0xe, param: 0x62 }]))!;
+  assert.equal(renderMod(both, { sampleRate: 8000 }).left.length, (6 * 2 + 62) * 6 * 160);
+});
+
+test("a pattern delay (EEx) holds its own row for x more rows, without playing the note again", () => {
+  const delay = parseMod(makeMod([{ row: 0, channel: 0, period: 428, sample: 1 }, { row: 1, channel: 1, period: 0, sample: 0, effect: 0xe, param: 0xe3 }]))!;
+  assert.equal(renderMod(delay, { sampleRate: 8000 }).left.length, (64 + 3) * 6 * 160);
+  const held = parseMod(makeMod([{ row: 0, channel: 0, period: 428, sample: 1, effect: 0xe, param: 0xe1 }]))!;
+  const { left } = renderMod(held, { sampleRate: 8000 });
+  assert.ok(left.slice(6 * 160, 12 * 160).every((v) => v === 0), "the 64-frame sample is not started again");
+});
+
+test("an arpeggio's first tick plays the row's own note, not the last arpeggio's", () => {
+  const cells = (param: number) => [{ row: 0, channel: 0, period: 214, sample: 1, effect: 0, param: 0x77 }, { row: 1, channel: 0, period: 856, sample: 1, effect: 0, param }];
+  const second = (param: number) => renderMod(parseMod(makeMod(cells(param)))!, { sampleRate: 8000 }).left.slice(6 * 160, 7 * 160);
+  assert.ok(second(0).some((v) => v !== 0));
+  assert.deepEqual(second(0x37), second(0));
+});

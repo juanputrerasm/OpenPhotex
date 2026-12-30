@@ -185,7 +185,8 @@ export function stepTruck(s: Mtm2TruckState, p: Mtm2TruckParams, ctx: StepContex
   }
 
   const human = ctx.human;
-  const driver = { human, autoShift: p.autoShift, difficulty: ctx.difficulty, sonicTrack: ctx.sonicTrack, aiSpeed: ctx.aiSpeed };
+  const driver = { human, autoShift: p.autoShift, difficulty: ctx.difficulty, sonicTrack: ctx.sonicTrack, aiSpeed: ctx.aiSpeed,
+    autoShiftTorque: rules?.autoShiftTorque, floorRpm: undefined as number | undefined };
   const ratio = gearRatio(c.gear);
   const r = p.tireRadiusFt;
   const frames: (TireFrame | null)[] = [null, null, null, null];
@@ -232,6 +233,7 @@ export function stepTruck(s: Mtm2TruckState, p: Mtm2TruckParams, ctx: StepContex
     }
     let D = (brake * 0.8 + 0.02) * t.grip;
     if (f.vFwd > 0) D = -D;
+    driver.floorRpm = ratio < 0 && f.vFwd > 0 ? rules?.reverseTorqueRpm : undefined;
     let torque = deliveredTorque(wheel ? wheel.torqueRpm : s.rpm, c.throttle, driver);
     if (wheel) torque *= wheel.torqueScale;
     const split = front ? TRUCK.torqueSplit.front : TRUCK.torqueSplit.rear;
@@ -302,7 +304,9 @@ export function stepTruck(s: Mtm2TruckState, p: Mtm2TruckParams, ctx: StepContex
     ];
     const n = t.normal;
     // CP4 beta 0.54 hotfix 4 (meshFullSupport): on a surface model the whole load, so a loop's wall and roof hold the tire.
-    const fullSupport = !!rules?.triangles?.meshFullSupport && t.supportSource === 3 && !!t.supportSurface;
+    // Beta 0.56: on the marked side of a loop of boxes too.
+    const fullSupport = (!!rules?.triangles?.meshFullSupport && t.supportSource === 3 && !!t.supportSurface)
+      || (t.supportSource === 2 && !!t.supportLoop);
     const lw = toWorld(m, 0, t.load * (fullSupport ? 1 : n[1]), 0);
     const s1 = dot(n, lw);
     const nb = toBody(m, n[0] * s1, n[1] * s1, n[2] * s1);

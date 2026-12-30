@@ -547,7 +547,7 @@ fn up(_x: f64, _z: f64) -> T3 {
 }
 
 fn edge_ctx() -> EdgeContext<'static> {
-    EdgeContext { ground_normal: &up, dt: DT }
+    EdgeContext { ground_normal: &up, dt: DT, max_depth_radii: None }
 }
 
 #[test]

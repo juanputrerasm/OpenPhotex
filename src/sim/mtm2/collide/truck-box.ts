@@ -15,6 +15,8 @@ import type { SimBox } from "./box.ts";
 import { truckRadius } from "../truck/recovery.ts";
 import { HULL_ORDER, WHEEL_ORDER, depthInside, faceNormal, nearestFace } from "./faces.ts";
 import type { Mtm2Rules } from "../constants.ts";
+import { onLoopSide } from "../../cp4/box-loops.ts";
+import { shareHitSpin } from "../../cp4/hit-spin.ts";
 import { cornerNearTriangles, triangleBox, triHullPoints, triTireWall, triWheelSupport } from "../../cp4/truck-tri.ts";
 import {
   lastHub, pushPoint, setBoxForce, setTruckForce, toBody, toWorld, touched, truckMass, unit,
@@ -86,6 +88,7 @@ export function collideTruckBox(s: Mtm2TruckState, p: Mtm2TruckParams, box: SimB
       for (let i = 0; i < 4; i++) cornerAgainstWheel(s, p, box, c, i, pair, dt);
     }
   }
+  if (rules?.hitSpin) shareHitSpin(s, p, box, pair, dt);
   if (pair.box) {
     for (let k = 0; k < 3; k++) { box.force[k] += pair.box.f[k]; box.moment[k] += pair.box.m[k]; }
   }
@@ -189,7 +192,9 @@ function wheelSuspension(s: Mtm2TruckState, p: Mtm2TruckParams, box: SimBox, i: 
     t.normal = outWorld;
     t.onGround = true;
     // Community Patch 4 records the prop for its bottoming rule (CP4_EXE_ANALYSIS.md 11.5); unused otherwise.
-    t.propHeight = box.half[1] * 2;
+    // A loop's side holds the tire as a surface model's does, and nothing bottoms out on it (sim/cp4/box-loops.ts).
+    t.supportLoop = onLoopSide(box, outWorld);
+    t.propHeight = t.supportLoop ? 0 : box.half[1] * 2;
     t.supportSource = 2;
     touched(touch, s, box, outWorld); // `0x4a5da0`
   }

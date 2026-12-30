@@ -88,6 +88,7 @@ export function synthetic(ctx) {
     "Path 2 of 2", "object", "0",
   ].join("\n");
   S("sit", "v7", v7, "V7.SIT");
+  for (const count of ["-1", "-2", "-9", "99999999999"]) S("sit", `v7-types${count}`, v7.replace("// boxTypeList\n2", `// boxTypeList\n${count}`), "V7.SIT");
   S("sit", "unterminated", ["version", "8", "X.LVL", "*** Boxes ***", "// Box data list", "{ 1 CCollide", "1,2,3 // wPos"].join("\n"), "U.SIT");
   S("sit", "no-data-list", ["version", "7", "X.LVL", "*** Boxes ***", "// boxCount", "4"].join("\n"), "N.SIT");
   S("sit", "no-boxes", ["version", "6", "X.LVL"].join("\n"), "B.SIT");
@@ -191,6 +192,7 @@ export function synthetic(ctx) {
     "co1 & co2 & !gaveComp -> raise(gaveComp,forever); giveMoney(16800) // a comment",
     "unlockObjective(1); unlockObjective(2)",
     "  // only a comment", "", "bad-condition -> ok()", "a -> not a call; f( g(1,2) , \"x,y\" )", "x ->", "f()",
+    "Message(\"a -> b\")", "seen && has(\"x->y\") -> Message(\"c -> d\"); f()", "Message(\"open -> f()",
   ].join("\r\n");
   S("script", "full", sc, "TRACK.SC");
 

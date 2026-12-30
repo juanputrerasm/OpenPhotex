@@ -257,6 +257,7 @@ export function synthetic(ctx) {
       basic: "; Background\r\nMAIN.RAW\r\nLEFT.RAW\r\n; 3d window\r\n0,0,640,200\r\n; speedo center\r\n100, 300\r\n; radius\r\n40\r\n; needle\r\nNEEDLE.BIN\r\n; zero\r\n-135\r\n; dpu\r\n2.25\r\n; face\r\n1,2,3,4\r\n; tach\r\n500,300\r\n30\r\nN2.BIN\r\n-90\r\n0.03\r\n5,6,7,8\r\n; wheel\r\n1,1,1,1\r\n; erase\r\n2,2,2,2\r\n; wheel base\r\nWHEEL\r\n; mirrors\r\n1\r\n10,10,100,40\r\n0,0,32768\r\n0,1.5,-2\r\n49152\r\n0,0,90,30\r\nMIRROR.RAW\r\n; shifter\r\nSHIFT\r\n9,9,9,9\r\n; light\r\nLIGHT\r\n8,8,8,8\r\n",
       short: "; Background\r\nMAIN.RAW\r\n; 3d\r\n0,0,1,1\r\n", empty: "", "no-comment": "A\r\nB\r\n;x\r\nC",
       "huge-mirrors": "; bg\r\nM\r\n; w\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n50\r\n",
+      "endless-mirrors": "; bg\r\nM\r\n; w\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n1\r\n99999999999\r\n",
       "zero-mirrors": "; bg\r\nM\r\n" + "; v\r\n1,2\r\n".repeat(16) + "; m\r\nx\r\n; s\r\nS\r\n1\r\nL\r\n2,3\r\n",
     },
     klp: {

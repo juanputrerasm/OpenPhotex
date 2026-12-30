@@ -67,6 +67,8 @@ export interface EdgeContext {
   /** The ground normal under (x, z) for an edge acting as ground (`0x550460`). */
   groundNormal(x: number, z: number): V3;
   dt: number;
+  /** `Mtm2Rules.edgeDepthRadii`: the most an edge moves a wheel in one step, tire radii; no limit when absent. */
+  maxDepthRadii?: number;
 }
 
 /** A truck body point's velocity, `bvel + omega x r` with omega = (q, r, p) on (x, y, z). */
@@ -184,7 +186,9 @@ function edgeAgainstTire(
   const dR = r - len(rad);
   const tR = dR / len(vrad);
   const N = unit(vperp);
-  const depth = kk / Math.abs(vD) > tR ? dR / dot(unit(rad), N) : kk / Math.abs(dot(N, D));
+  let depth = kk / Math.abs(vD) > tR ? dR / dot(unit(rad), N) : kk / Math.abs(dot(N, D));
+  // An edge crossed at a glancing angle asks for a push of any length.
+  if (ctx.maxDepthRadii !== undefined) depth = Math.max(-ctx.maxDepthRadii * r, Math.min(depth, ctx.maxDepthRadii * r));
   // The response: back along the motion across the edge.
   const nn = scale(N, -1);
   const C = sub(P, scale(nn, depth));

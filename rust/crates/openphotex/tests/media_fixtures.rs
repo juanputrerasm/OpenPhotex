@@ -197,7 +197,7 @@ fn audio_probe() {
 #[test]
 fn modules() {
     check(&["mod-synthetic", "mod-truncated"], "mod", module);
-    check(&["mod-render-synthetic", "mod-render-opts"], "mod-render", render);
+    check(&["mod-render-synthetic", "mod-render-opts", "mod-render-flow"], "mod-render", render);
     let signatures = ["M.K.", "6CHN", "FLT8", "12CH", "00CH", "1CH", "xxxx"];
     common::check_all("media", "mod-channels", |_| Ok::<_, String>(signatures.map(mod_channels)));
 }

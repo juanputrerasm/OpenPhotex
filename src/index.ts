@@ -68,7 +68,7 @@ export {
   parseBin, MRGL, MRGLMAT, MRGLMAT2, BIN_GEOMETRY_DIVISOR, BIN_UV_SCALE, BIN_TRANSPARENT_FACE_TYPES, BIN_SOLID_FACE_TYPE, BIN_TEXTURE_NAME_MAX,
   BIN_MAPPED_FACETS, BIN_UNMAPPED_FACETS,
 } from "./model/bin.ts";
-export type { BinModel, BinFace, BinMaterial, BinMaterial2 } from "./model/bin.ts";
+export type { BinModel, BinCrush, BinFace, BinMaterial, BinMaterial2 } from "./model/bin.ts";
 export { writeBin, binFaceNormal, binPlaneTerm } from "./model/bin-write.ts";
 export type { BinWriteModel, BinWriteGroup, BinWriteFace, BinWriteMaterial, BinWriteMaterial2, BinWriteResult } from "./model/bin-write.ts";
 export {

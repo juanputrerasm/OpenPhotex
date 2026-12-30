@@ -199,3 +199,52 @@ test("meshFullSupport: a tire on a surface model presses with its whole load alo
   assert.deepEqual(forces({ ...C.CP4_RULES, triangles: { ...C.CP4_TRIANGLES, meshFullSupport: false } }, 3, true), plain);
   assert.equal(C.CP4_TRIANGLES.meshFullSupport, true);
 });
+
+test("beta 0.56: no automatic gearbox penalty, and Reverse pulls at 800 rpm or better while the truck still rolls forward", () => {
+  const human = { human: true, autoShift: true, difficulty: 1, sonicTrack: false };
+  assert.equal(S.deliveredTorque(2000, 1, { ...human, autoShiftTorque: C.CP4_RULES.autoShiftTorque }), S.engineTorque(2000));
+  // Past the curve's peak the floor holds the torque up; below it, it changes nothing.
+  assert.equal(S.deliveredTorque(6000, 0.5, { ...human, autoShift: false, floorRpm: 800 }), 0.5 * S.engineTorque(800));
+  assert.equal(S.deliveredTorque(2000, 1, { ...human, autoShift: false, floorRpm: 800 }), S.engineTorque(2000));
+  // Rolling forward in Reverse at 90 ft/s with the throttle down, CP4's truck slows harder; with it up, alike.
+  const after = (rules: S.Mtm2Rules, throttle: number, gear: number = S.GEAR.REVERSE) => {
+    const g = ground({ ...S.MTM2_RULES, autoShiftTorque: 1, reverseTorqueRpm: rules.reverseTorqueRpm });
+    const t = truck(g, [1000, 106, 1000]);
+    for (let i = 0; i < 60; i++) t.step(1 / 60);
+    t.state.bvel[2] = 90;
+    for (let i = 0; i < 40; i++) {
+      t.state.controls.gear = gear; t.state.controls.throttle = throttle;
+      S.stepTruck(t.state, t.params, t.ctx, 1 / 60);
+      S.postStepTruck(t.state, t.params, g, 1 / 60);
+    }
+    return t.state.bvel[2];
+  };
+  assert.ok(after(C.CP4_RULES, 0.3) < after(S.MTM2_RULES, 0.3) - 0.01, `${after(C.CP4_RULES, 0.3)} ${after(S.MTM2_RULES, 0.3)}`);
+  assert.equal(after(C.CP4_RULES, 0), after(S.MTM2_RULES, 0));
+  assert.equal(after(C.CP4_RULES, 1, S.GEAR.FIRST), after(S.MTM2_RULES, 1, S.GEAR.FIRST));
+});
+
+test("beta 0.56: a sunk prop comes out of the ground as it travels, where MTM2's pops out at once", () => {
+  const push = (rules: S.Mtm2Rules, sunkFt: number) => {
+    const g = ground(rules);
+    // Ground at 100 ft; a 4 ft crate whose foot is `sunkFt` under it, shoved sideways.
+    const crate = S.createBox([1000, 100 + 2 - sunkFt, 1000], [4, 4, 4], 10);
+    crate.bvel[0] = crate.vel[0] = 20;
+    const y: number[] = [];
+    for (let i = 0; i < 120; i++) {
+      crate.bvel[0] = crate.vel[0] = 20;
+      crate.rates.fill(0);
+      S.stepBox(crate, g, 1 / 60); S.postStepBox(crate, g);
+      y.push(crate.pos[1] - 100);
+    }
+    return { y, crate };
+  };
+  const old = push(S.MTM2_RULES, 1.5).y, now = push(C.CP4_RULES, 1.5);
+  assert.ok(old[0] > 1.5, `retail lifts it out in one step: ${old[0]}`);
+  assert.ok(now.y[0] < 0.8, `it stays down: ${now.y[0]}`);
+  assert.ok(now.y[5] < 1.6 && now.y[5] > now.y[0], `then rises: ${now.y[5]}`);
+  assert.ok(now.y[119] > 1.5, `and is out: ${now.y[119]}`);
+  assert.equal(now.crate.sunk, null);
+  // One that stands on the ground is stepped as before.
+  assert.deepEqual(push({ ...S.MTM2_RULES, sunkProps: true }, 0.1).y, push(S.MTM2_RULES, 0.1).y);
+});

@@ -406,6 +406,7 @@ src/          core library: no DOM, no Node; compiled against the bare ES2022 li
   nocturne/   Nocturne models, animation, cloth and scene files
 cli/          the openphotex command (Node only); imports the core as "openphotex"
 rust/         the Rust port (see below)
+java/         the Java port (see below)
 test/         node:test suites; fixtures/ builds synthetic PODs byte by byte
 docs/         format documentation
 scripts/      vendor.mjs; rust-fixtures.mjs and rust-fixtures/, the Rust port's fixtures
@@ -427,7 +428,7 @@ Preserve behaviour that real archives depend on, and change it only with evidenc
 
 `rust/` is a Cargo workspace with a Rust port of the library: `openphotex` (the formats) and `openphotex-sim` (the
 MTM2, Community Patch 4, 4x4 Evolution and CPR physics). OpenMetalCrush, the desktop port of OpenMTM2, is built on it.
-The TypeScript library stays canonical: a format change lands here first, then in Rust.
+The TypeScript library stays canonical: a format change lands here first, then in Rust and Java.
 
 The two are kept in step by fixtures. `scripts/rust-fixtures.mjs` runs the built TypeScript library and writes what it
 decodes as JSON, and the Rust tests compare against it: integers, text and bytes exactly, floats within a tolerance.
@@ -442,6 +443,15 @@ cd rust && cargo test --workspace
 
 The crates do no IO and start no threads, so they also build for `wasm32-unknown-unknown`. `rust/README.md` lists
 each format group and how far its fixtures reach.
+
+## Java port
+
+`java/` is a Java 17 port of the formats, without the simulations and with no dependencies: bytes in, records out. Its
+tests replay the same fixtures as the Rust port, so make those first.
+
+```bash
+cd java && mvn package
+```
 
 ## License
 

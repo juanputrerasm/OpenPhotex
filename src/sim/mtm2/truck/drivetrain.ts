@@ -77,14 +77,20 @@ export interface TorqueDriver {
   sonicTrack: boolean;
   /** Community Patch 3's AI Speed (OpenMTM2 docs/CP3_EXE_ANALYSIS.md 5): computer trucks' torque times it. Default 1. */
   aiSpeed?: number;
+  /** `Mtm2Rules.autoShiftTorque`. Default 0.9. */
+  autoShiftTorque?: number;
+  /** The least torque is the engine's at this rpm (`Mtm2Rules.reverseTorqueRpm`, for a wheel it applies to). */
+  floorRpm?: number;
 }
 
 /** Engine torque delivered at this rpm and throttle, with the driver gains, lb ft. */
 export function deliveredTorque(rpm: number, throttle: number, driver: TorqueDriver): number {
-  let torque = throttle * engineTorque(rpm);
+  let curve = engineTorque(rpm);
+  if (driver.floorRpm !== undefined) curve = Math.max(curve, engineTorque(driver.floorRpm));
+  let torque = throttle * curve;
   if (!driver.human && driver.difficulty === DIFFICULTY.PROFESSIONAL && driver.sonicTrack) torque *= 1.1;
   if (!driver.human && driver.aiSpeed !== undefined && driver.aiSpeed !== 1) torque *= driver.aiSpeed;
-  if (driver.human && driver.autoShift) torque *= 0.9;
+  if (driver.human && driver.autoShift) torque *= driver.autoShiftTorque ?? 0.9;
   return torque;
 }
 

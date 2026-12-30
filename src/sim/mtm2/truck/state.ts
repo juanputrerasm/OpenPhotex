@@ -56,6 +56,8 @@ export interface TireState {
   supportSource?: number;
   /** With `supportSource` 3: whether that triangle prop is a surface box (`SimBox.surfaceBox`; CP4 beta 0.54 hotfix 4, 21). */
   supportSurface?: boolean;
+  /** With `supportSource` 2: whether the box's face is a marked side of a loop of boxes (`SimBox.loop`; beta 0.56). */
+  supportLoop?: boolean;
 }
 
 export interface AxleState {

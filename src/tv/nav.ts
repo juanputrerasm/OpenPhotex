@@ -102,7 +102,7 @@ export function parseNavPoints(bytes: Uint8Array | null | undefined, gridSize: n
       if (type === NAV_TARGET_LIST) {
         const t = parseInt(lines[i], 10) || 0;
         i++;
-        for (let k = 0; k < t; k++, i++) point.targets.push(parseInt(lines[i], 10) || 0);
+        for (let k = 0; k < t && i < lines.length; k++, i++) point.targets.push(parseInt(lines[i], 10) || 0);
       } else if (type === NAV_TUNNEL_ENTRANCE) {
         point.tunnelLevel = (lines[i] ?? "").toUpperCase();
         i += 2;                       // filename, then one placeholder line
@@ -115,7 +115,7 @@ export function parseNavPoints(bytes: Uint8Array | null | undefined, gridSize: n
         i += 3;                       // music, placeholder, "!NewH" marker
         const s = parseInt(lines[i], 10) || 0;
         i++;
-        for (let k = 0; k < s; k++, i++) point.secondaryTargets.push(parseInt(lines[i], 10) || 0);
+        for (let k = 0; k < s && i < lines.length; k++, i++) point.secondaryTargets.push(parseInt(lines[i], 10) || 0);
       } else if (type === NAV_START_POINT) {
         // Pitch and bank are stored but unused by the game; only the heading is real.
         const pbh = parseIntTriple(lines[i]);

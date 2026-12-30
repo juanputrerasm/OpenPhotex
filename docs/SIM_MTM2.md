@@ -145,8 +145,16 @@ Every field is optional on `Mtm2Rules`; absent is MTM2's behaviour, so MTM2 and 
 | `bottomPropShare`, `smallPropRatio` | 0.4, 2 | bottoming cancels 0.4 of its usual share on a prop shorter than 2 tire radii |
 | `offCentreCollision` | yes | for the host: a box model whose vertical centre is further from its origin than its height gets its box moved onto it |
 | `collisionMode`, `triangles` | 1, `CP4_TRIANGLES` | boxes with a usable `SimBox.shape` collide by their triangles |
+| `autoShiftTorque` | 1 | beta 0.56 hotfix 1: a human driver's torque keeps this share with the automatic gearbox (retail: 0.9) |
+| `reverseTorqueRpm` | 800 | beta 0.56 hotfix 1: in Reverse, a wheel that still rolls forward pulls with at least the engine's torque at this rpm |
+| `sunkProps` | yes | beta 0.56 (OpenMTM2 `docs/CP4_056_FEATURES.md` 5.3): at a pushed box's first post-step each corner deeper than 0.25 ft may stay as deep, less 0.2 ft, and that allowance shrinks by half of what the corner travels (`SimBox.sunk`); retail lifts it out at once |
+| `hitSpin` | no (an option of beta 0.56, `[Game] hitSpin`) | OpenMTM2 `docs/CP4_056_FEATURES.md` 5.2; `sim/cp4/hit-spin.ts`. A push that turns a prop about the vertical is cut to 1 / (1 + m (u·I⁻¹M)(u·M) / F²), for the prop and the truck, and above 58.7 ft/s along the push by 0.4 of what is over. The push may turn the prop up to 8 rad/s (retail: 13 rad/s² for the step); it keeps its world velocity while it turns; on three contacts or more, friction slows the turn, and a prop whose edge still turns at 2 ft/s is not at rest. A box with a `massPoint` (its model's MPHY record, docs/BIN.md) turns about that point, with its inertias times the record's factor, and shares its weight between two contacts by the lever rule |
+| `boxLoops` | yes (no with classic collision) | beta 0.56 `[Collision] boxLoops` (OpenMTM2 `docs/CP4_056_FEATURES.md` 5.3); `sim/cp4/box-loops.ts`. For the host: at level load it gives `markBoxLoops` the still boxes with no model. Plates (each side at least 3 times the thickness) that touch within 0.5 ft and turn 1 to 35 degrees toward each other are chained; a chain with a side facing down (n.y <= -0.9) and one facing up (n.y >= 0.5) is a loop, and its inner sides are marked (`SimBox.loop`). A tire on a marked side takes its whole load along the face normal (`supportSource` 2 and `supportLoop`) and does not bottom out. `loopPlatesHit` is the cameras' line of sight against the marked boxes |
+| `edgeDepthRadii` | 2 | beta 0.56: an obstacle's edge moves a wheel at most this many tire radii in one step, either way (retail: no limit, so an edge crossed at a glancing angle throws the truck). For the host: `EdgeContext.maxDepthRadii` |
 | `kfSurfaceVel`, `kfEntrySide` | yes, yes | on a box with a keyframed shape: the moving surface's velocity is taken off the truck's in the impulse cap, recovery, friction, bottoming, wall damping and pushed props; a probe inside a closed moving part is pushed out by the face it entered through |
 | `meshFullSupport` | yes | beta 0.54 hotfix 4's loops: a tire held up by a surface box (`supportSource` 3 and `supportSurface`) presses with its whole load along the face normal (§14.6's `load * n.y` with `n.y` taken as 1), so a loop's wall and roof hold it |
+
+**Crush cars** (`sim/cp4/crush-car.ts`, beta 0.56; OpenMTM2 `docs/CP4_056_FEATURES.md` 5.1) are for the host, with no rule of their own. A vehicle box (type 5) whose model has an MCRU record (docs/BIN.md) is left out of the boxes and made into a `SimTopCrush` with `createCrushCar(box, bounds, sinkFt, worldFt)`; `collideTruckTopCrush` meets it as any other. At load, `joinCrushCars(cars, boxes, worldFt)` marks the sides that stand against another such car or a still vehicle box (`SimTopCrush.joined`): no point or wheel meets those, so a truck drives along a row without catching on the gaps. Once a step, before the pair tests, `seatOnCrushCar(car, trucks, worldFt)` brings the roof down to the tires standing in it.
 
 **Triangle collision.** A level box (not a ground box, `type` not -1) whose `shape` passes `shapeUsable` (k-DOP volume of
 at least 1e-4 ft^3, more than 3 hull vertices, a grid within CP4's limits) is tested by `sim/cp4/truck-tri.ts` in place
@@ -159,7 +167,7 @@ against box casts the mover's corners at the base's triangles (`boxOnTri`). The 
 MTM2's: the deepest support wins at the tire, then the post-step and the hull solver. `collideTruckBox`,
 `collideTruckImmovableBox` and `collideBoxes` take the rules as an optional last argument; without it every box is
 a box. A tire's `supportSource` (1 terrain, 2 box or ramp, 3 triangle prop), `supportSurface` (that prop is a surface
-box) and `propHeight` record what holds it up.
+box), `supportLoop` (that box's face is a loop's side) and `propHeight` record what holds it up.
 
 **Keyframed shapes** (beta 0.54 hotfix 2, OpenMTM2 `docs/CP4_EXE_ANALYSIS.md` 20). An animated model's box gets
 `buildKeyframedShape(frames, frameTicks)`: the base model's triangles, at most 16 frames, one grid over every pose.

@@ -328,6 +328,8 @@ function replay(ctx, k) {
   k.parse("replay", "not", "Version\r\n1\r\ndemoLevel\r\n");
   k.parse("replay", "counted", text.replace("demoRecordCount\r\n5", "demoRecordCount\r\n2"));
   k.parse("replay", "uncounted", text.replace("demoRecordCount\r\n5", "demoRecordCount\r\nmany"));
+  k.parse("replay", "huge-vehicles", text.replace(/vehicleCount\r\n\d+/, "vehicleCount\r\n99999999999"));
+  k.parse("replay", "huge-objects", text.replace(/(Original object locations\r\n)\d+/, "$199999999999"));
   k.parse("replay", "short-head", "demoLevel\r\nX.SIT\r\nweather\r\n");
   k.parse("replay", "messy", [
     "  demoLevel ", "A.SIT", "weather", "abc", "vehicleCount", "1", "T.TRK", "D", "detailLevel", "2", "demoRecordPtr", "0", "demoRecordCount", "-1",

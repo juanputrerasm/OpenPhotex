@@ -85,6 +85,39 @@ The two per-face values the format stores are derived, never taken from the call
 
 The writer came from JSMTM2Converter, which keeps its own policy on top: how Evo `.SMF` axes and scale become vertex words, which facet and material each mesh gets for the engine's fast paths, and which repeated faces to drop. Its output is byte-identical to the converter's previous writer on all 793 distinct stock and community Evo models under every option set it uses, and every stock model this writer can express (2,211 models, 214,914 faces) comes back from a rewrite with the same geometry, textures, facets and material flags.
 
+## MPHY: how a pushed prop moves
+
+Community Patch 4 beta 0.56 reads a record at the very end of a model's file, after `MRGL_EOL`, so older readers never see it. `parseBin` returns it as `physics`. Found in the executable (`0x14031a920`); its author published no source code, and no model with one has been seen yet.
+
+| int32 | Meaning |
+|---|---|
+| -1 | 0: the word before the record (`MRGL_EOL`, or the end of another record) |
+| 0 | version, above 0 |
+| 1 | flags: 1 = has a centre of gravity, 2 = has a turning factor |
+| 2 to 4 | centre of gravity x, y (up), z, 1/256 ft from the model's origin |
+| 5 | the factor on the box's inertias, 16.16, held to 0.25 to 4 |
+| second to last | the record's size in bytes, these two words included: at least 32, a multiple of 4 |
+| last | `MPHY` |
+
+The simulation uses it under `Mtm2Rules.hitSpin` (docs/SIM_MTM2.md), measured from the middle of the model's bounds and held within 95 % of the box's half size.
+
+## MCRU: a vehicle's crushed shape
+
+Community Patch 4 beta 0.56 reads a second record from the end of a model's file, before an `MPHY` record when there is one. It gives every vertex of the model a second place, where it is once the vehicle has been driven flat. `parseBin` returns it as `crush`: `sink`, and `vertices` in the model's own raw words, so they take the same scale. Found in the executable (`0x140311b30`); its author published no source code, and no model with one has been seen yet.
+
+| int32 | Meaning |
+|---|---|
+| -1 | 0: the word before the record |
+| 0 | version, above 0 |
+| 2 | how high the flattened vehicle's hard part stands, a y word |
+| 7 | the number of vertices `n`, at least 3 and the model's own |
+| 8 to 8 + 4n - 1 | for each vertex its crushed x, y, z, and a word the game never reads |
+| third to last | the record's size in bytes, from its word 0 to its last: at least `16n + 44`, a multiple of 4 |
+| second to last | `MCRU` |
+| last | 0 |
+
+Words 1 and 3 to 6 are not read. The record counts only in a file that starts with `MRGL_MAGNIFY` and a vertex list of `n` vertices. The simulation makes a car of it with `createCrushCar` (docs/SIM_MTM2.md).
+
 ## Open questions
 
 - **Facet header:** the meaning of its fourth word ("funk", `magic`) and whether any engine uses the stored normal.

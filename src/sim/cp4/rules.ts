@@ -58,6 +58,11 @@ export const CP4_RULES: Mtm2Rules = Object.freeze({
   smallPropRatio: 2,            // smallPropRatioPct 200
   offCentreCollision: true,     // offCentreCollision 1
   collisionMode: 1,             // [Game] collisionMode 1
+  autoShiftTorque: 1, // beta 0.56 hotfix 1: no automatic gearbox penalty
+  reverseTorqueRpm: 800, // beta 0.56 hotfix 1: the reverse fix
+  sunkProps: true, // [Collision] sunkProps 1 (beta 0.56)
+  boxLoops: true, // [Collision] boxLoops 1 (beta 0.56)
+  edgeDepthRadii: 2, // beta 0.56
   triangles: CP4_TRIANGLES,
 } as Mtm2Rules);
 
@@ -65,10 +70,10 @@ export const CP4_RULES: Mtm2Rules = Object.freeze({
  * CP4's rules with classic box collision: 2.0.52.4's Original Physics (`[Game] originalPhysics` 1,
  * CP4_ENGINE_UPDATES.md 7.2), which at level load turns off the triangle collision against props and the
  * impulse and bottoming dampers of 2026-09-07 (the impulse cap and the small-prop bottoming share), for
- * 1998-style collision. The other clamps still apply.
+ * 1998-style collision; nor does beta 0.56 look for loops of boxes with it. The other clamps still apply.
  */
 export const CP4_CLASSIC_RULES: Mtm2Rules = Object.freeze({
-  ...CP4_RULES, collisionMode: 0, impulseCap: false, bottomPropShare: undefined,
+  ...CP4_RULES, collisionMode: 0, impulseCap: false, bottomPropShare: undefined, boxLoops: false,
 } as Mtm2Rules);
 
 export function isCp4Rules(id: string | null | undefined): id is "cp4" {

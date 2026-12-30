@@ -136,3 +136,10 @@ test("every stock .BIN survives a rewrite", { skip: existsSync(GAMES) ? false : 
   }
   assert.ok(models > 0 && faces > 0);
 });
+
+test("texture names are windows-1252, as parseBin reads them", () => {
+  const name = (texture: string) => parseBin(writeBin({ vertices: square, groups: [{ texture, opcode: MRGL.ZFACET, faces: [{ vertexIndices: [0, 1, 2] }] }] }).bytes).faces[0].textureName;
+  assert.equal(name("\u00c9T\u00c9.RAW"), "\u00c9T\u00c9.RAW");
+  assert.equal(name("\u20ac.RAW"), "\u20ac.RAW");
+  assert.throws(() => name("\u2603.RAW"), RangeError);
+});

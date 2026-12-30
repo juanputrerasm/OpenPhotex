@@ -219,13 +219,13 @@ export function parseHbNavPoints(bytes: Uint8Array | null | undefined, gridSize:
 
     if (type === HBNAV_TARGET_LIST) {
       const listed = parseInt(payload[0], 10) || 0;
-      for (let k = 0; k < listed; k++) point.targets.push(parseInt(payload[k + 1], 10) || 0);
+      for (let k = 0; k < listed && k + 1 < payload.length; k++) point.targets.push(parseInt(payload[k + 1], 10) || 0);
     } else if (type === HBNAV_BOSS) {
       point.bossEnemy = parseInt(payload[0], 10) || 0;
       point.musicName = optionalName(payload[1]);
       // payload[2] is the editor's ";place4" placeholder and payload[3] the "!NewH" marker.
       const listed = parseInt(payload[4], 10) || 0;
-      for (let k = 0; k < listed; k++) point.secondaryTargets.push(parseInt(payload[k + 5], 10) || 0);
+      for (let k = 0; k < listed && k + 5 < payload.length; k++) point.secondaryTargets.push(parseInt(payload[k + 5], 10) || 0);
     } else if (type === HBNAV_START_POINT) {
       // Pitch and bank are stored but unused by the game; only the heading is real.
       const pbh = parseIntTriple(payload[0]);

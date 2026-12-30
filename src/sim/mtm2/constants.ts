@@ -87,6 +87,33 @@ export interface Mtm2Rules {
   offCentreCollision?: boolean;
   /** 1: boxes with a triangle shape collide by their triangles (11); 0 or absent: box faces. */
   collisionMode?: 0 | 1;
+  /**
+   * What the automatic gearbox leaves of a human driver's torque. Default 0.9, the retail game's; Community Patch 4
+   * beta 0.56 hotfix 1 dropped it (1).
+   */
+  autoShiftTorque?: number;
+  /**
+   * In Reverse, while a wheel still rolls forward, the engine gives at least its torque at this rpm (Community Patch 4
+   * beta 0.56 hotfix 1: 800), so the truck stops and backs up. Absent: the retail game's.
+   */
+  reverseTorqueRpm?: number;
+  /** A pushed prop that stands sunk in the ground comes out of it as it travels, not at once (Community Patch 4 beta 0.56). */
+  sunkProps?: boolean;
+  /**
+   * Accurate Hit Spin (Community Patch 4 beta 0.56's `[Game] hitSpin`, off unless asked): a pushed prop turns as where it
+   * was hit says, about its model's own centre of gravity when it gives one (`SimBox.massPoint`). sim/cp4/hit-spin.ts.
+   */
+  hitSpin?: boolean;
+  /**
+   * Loops built of flat boxes with no model hold a truck (Community Patch 4 beta 0.56's `[Collision] boxLoops`). The host
+   * marks them when it builds the level's boxes (`markBoxLoops`, sim/cp4/box-loops.ts); the wheels read the marks.
+   */
+  boxLoops?: boolean;
+  /**
+   * The most an obstacle's edge moves a wheel out of its way in one step, either way, in tire radii (Community Patch 4
+   * beta 0.56: 2); the host gives it to the edge tests (`EdgeContext.maxDepthRadii`).
+   */
+  edgeDepthRadii?: number;
   triangles?: TriangleCollisionRules;
 }
 

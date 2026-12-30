@@ -8,6 +8,7 @@
 import { eulerToMatrix } from "../math.ts";
 import { wrapCoord } from "../world/wrap.ts";
 import type { CollShape } from "../../cp4/coll-shape.ts";
+import type { LoopSides } from "../../cp4/box-loops.ts";
 
 export interface SimBox {
   pos: [number, number, number];
@@ -50,6 +51,26 @@ export interface SimBox {
    * as `withSurfaceMeshes` registers them. A tire on one gets beta 0.54 hotfix 4's full support (21).
    */
   surfaceBox?: boolean;
+  /** Under `Mtm2Rules.boxLoops`: the sides of a flat box that face into a loop it is part of (`markBoxLoops`). */
+  loop?: LoopSides;
+  /**
+   * Under `Mtm2Rules.sunkProps`: how deep each corner may still stay in the ground (`allow`, ft) and where it was after
+   * the last post-step (`at`, world). Absent until the box's first post-step, null once no corner is sunk.
+   */
+  sunk?: { allow: number[]; at: number[] } | null;
+  /**
+   * Under `Mtm2Rules.hitSpin`: where the model puts the prop's weight (box axes, ft from the centre) and the factor on
+   * its inertias; whether a push has it turn about that point in its next step; and how fast it still turns about the
+   * vertical, rad/s.
+   */
+  massPoint?: MassPoint | null;
+  cogOn?: boolean;
+  spin?: number;
+}
+
+export interface MassPoint {
+  at: [number, number, number];
+  spin: number;
 }
 
 /** The corner order of the game's box setup (§14.15). */
@@ -87,6 +108,8 @@ export interface LevelBoxSource {
   mass: number;
   type: number;
   priority?: number;
+  /** The model's MPHY record (`BinModel.physics`), if it has one: feet from the model's origin, and the inertias' factor. */
+  physics?: { centerFt: ArrayLike<number> | null; spin: number | null } | null;
 }
 
 /** A model's vertex bounds in feet, game frame. */
@@ -115,6 +138,24 @@ export function listedByComputerTruck(type: number, hasModel: boolean, networkDr
   return networkDrivers >= 1 || (type !== 11 && hasModel);
 }
 
+/** How much of the box's half size its centre of gravity may be off the centre. */
+const MASS_POINT_REACH = 0.95;
+
+/**
+ * Where a pushable box's model puts its weight (Community Patch 4 beta 0.56, 0x14031ad20): from the middle of the model's
+ * bounds, inside the box. Null without a record or a model, for a box with no mass, and for types 10, 13 and 14.
+ */
+function massPointOf(box: LevelBoxSource, bounds: ModelBounds | null, half: ArrayLike<number>): MassPoint | null {
+  if (!box.physics || !bounds || !(box.mass > 0) || box.type === 10 || box.type === 13 || box.type === 14) return null;
+  const c = box.physics.centerFt;
+  const at = [0, 1, 2].map((k) => {
+    if (!c) return 0;
+    const reach = half[k]! * MASS_POINT_REACH;
+    return Math.max(-reach, Math.min(c[k]! - (bounds.min[k]! + bounds.max[k]!) * 0.5, reach));
+  }) as [number, number, number];
+  return { at, spin: box.physics.spin ?? 1 };
+}
+
 /**
  * A level box as a collision object (§14.15): centred on its position, rotated by its angles,
  * sized by its model's vertex bounds when it has a model (else the SIT's sizes). Camera-facing
@@ -136,6 +177,8 @@ export function createLevelBox(box: LevelBoxSource, bounds: ModelBounds | null =
   }
   const out = createBox(box.positionFt, [width, height, length], box.mass, [box.theta, box.phi, box.psi]);
   out.type = box.type;
+  const massPoint = massPointOf(box, bounds, out.half);
+  if (massPoint) out.massPoint = massPoint;
   return out;
 }
 
