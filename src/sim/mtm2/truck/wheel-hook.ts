@@ -6,7 +6,7 @@
 
 /** One wheel before its engine and brake forces are worked out. The hook may change the last three. */
 export interface WheelDrive {
-  /** 0 to 3: front left, front right, rear left, rear right. */
+  /** 0 to 3: front right, front left, rear right, rear left. */
   wheel: number;
   onGround: boolean;
   dt: number;

@@ -5,7 +5,7 @@
 
   <groupId>io.github.juanputrerasm</groupId>
   <artifactId>openphotex</artifactId>
-  <version>1.7.9</version>
+  <version>1.7.10</version>
   <packaging>jar</packaging>
   <name>OpenPhotex for Java</name>
   <description>Terminal Reality game data formats: bytes in, plain records out.</description>

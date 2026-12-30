@@ -20,6 +20,7 @@ import { objectSurfaceValue, tireOnObject } from "./object-support.ts";
 import { helicopterStep, updateStuck, type RecoveryContext } from "./recovery.ts";
 import { trickDamping, trickPitchMoment } from "./trick.ts";
 import type { WheelDrive, WheelForce, WheelHook } from "./wheel-hook.ts";
+import type { DrivelineHook, DrivelineWheel, TruckDriveline } from "./driveline-hook.ts";
 
 export interface StepContext {
   ground: Mtm2Ground;
@@ -46,6 +47,8 @@ export interface StepContext {
   dryOnObjects?: boolean;
   /** Not the game's (a host choice, OpenMTM2's extensions): a say in each wheel's drive (truck/wheel-hook.ts). */
   wheelHook?: WheelHook | null;
+  /** Not the game's either: the host's own driveline in place of the game's (truck/driveline-hook.ts). */
+  driveline?: DrivelineHook | null;
 }
 
 const SKIN = 0.25;
@@ -117,6 +120,62 @@ export function tireFrame(s: Mtm2TruckState, t: TireState, steer: number): TireF
   return { vFwd: vz * cd + vx * sd, vLat: vx * cd - vz * sd, nb, cd, sd };
 }
 
+/** The ground's push on a tire, body axes (§14.6). */
+function supportForce(t: TireState, m: ArrayLike<number>, rules: Mtm2Ground["rules"]): [number, number, number] {
+  const n = t.normal;
+  // CP4 beta 0.54 hotfix 4 (meshFullSupport): on a surface model the whole load, so a loop's wall and roof hold the tire.
+  // Beta 0.56: on the marked side of a loop of boxes too.
+  const fullSupport = (!!rules?.triangles?.meshFullSupport && t.supportSource === 3 && !!t.supportSurface)
+    || (t.supportSource === 2 && !!t.supportLoop);
+  const lw = toWorld(m, 0, t.load * (fullSupport ? 1 : n[1]), 0);
+  const s1 = dot(n, lw);
+  return toBody(m, n[0] * s1, n[1] * s1, n[2] * s1);
+}
+
+/** The host's driveline for one step (driveline-hook.ts): its wheel forces go to `groundF`, its spins and rpm to `s`. */
+export function runDriveline(
+  hook: DrivelineHook, s: Mtm2TruckState, p: Mtm2TruckParams, rules: Mtm2Ground["rules"], force: number[], mass: number, weightLb: number,
+  speed: number, dt: number, groundF: [number, number, number][], transfer = 0,
+): TruckDriveline {
+  const c = s.controls, [roll, pitch] = s.rates;
+  // What moves the truck this step apart from the tires' own forces.
+  const free = [...force];
+  for (const t of s.tires) { const push = supportForce(t, s.matrix, rules); for (let k = 0; k < 3; k++) free[k] += push[k]; }
+  const wheels = s.tires.map((t, i): DrivelineWheel => {
+    const steer = i < 2 ? c.steer : c.rearSteer;
+    const w = { onGround: t.onGround, grip: 0, roadSpeed: 0, sideSpeed: 0, steerCos: Math.cos(steer), steerSin: Math.sin(steer), hubX: t.hub[0], hubZ: t.hub[2], spin: t.spin, force: 0, sideForce: 0 };
+    if (!t.onGround) return w;
+    const [x, y, z] = t.hub, v = t.velocity, [vx, vy, vz] = v;
+    v[0] = vx - roll * y + free[0] * dt / mass;
+    v[1] = vy + roll * x - pitch * z + free[1] * dt / mass;
+    v[2] = vz + pitch * y + free[2] * dt / mass;
+    const f = tireFrame(s, t, steer);
+    v[0] = vx; v[1] = vy; v[2] = vz;
+    w.grip = Math.max(0, t.grip); w.roadSpeed = f.vFwd; w.sideSpeed = f.vLat;
+    return w;
+  });
+  const truck: TruckDriveline = {
+    dt, speed, forwardSpeed: s.bvel[2], throttle: c.throttle, brakeFront: c.brakeFront, brakeRear: c.brakeRear,
+    autoShift: p.autoShift, shiftRequest: c.shiftRequest, autoOverride: !!c.autoOverride,
+    massSlug: mass, weightLb, yawInertia: p.inertia[2], tireRadiusFt: p.tireRadiusFt, wheels,
+    gear: c.gear, rpm: s.rpm, transfer, pitchMoment: 0, driving: false,
+  };
+  hook.drive(truck);
+  c.gear = truck.gear;
+  c.shiftRequest = 0;
+  s.rpm = truck.rpm;
+  wheels.forEach((w, i) => {
+    const t = s.tires[i];
+    t.spin = w.spin;
+    t.angle = wrapPi(t.angle + t.spin * dt);
+    if (!t.onGround) return;
+    groundF[i] = [w.force * w.steerSin + w.sideForce * w.steerCos, 0, w.force * w.steerCos - w.sideForce * w.steerSin];
+    t.grip = Math.sqrt(Math.max(0, w.grip * w.grip - w.force * w.force));
+    t.lateral = t.grip > 1e-8 ? w.sideForce / t.grip : 0;
+  });
+  return truck;
+}
+
 /**
  * Advance one truck by `dt` (§14.1 steps 2-8). The controls must already be set; collision
  * forces and the post-step come after.
@@ -133,7 +192,8 @@ export function stepTruck(s: Mtm2TruckState, p: Mtm2TruckParams, ctx: StepContex
   s.prevMatrix.set(m);
   const c = s.controls;
   for (let i = 0; i < 4; i++) tireGeometry(s, p, i);
-  stepGearbox(c, { rpm: s.rpm, autoShift: p.autoShift, forwardSpeed: s.bvel[2], dragStaging: false });
+  const driveline = ctx.driveline ?? null;
+  if (!driveline) stepGearbox(c, { rpm: s.rpm, autoShift: p.autoShift, forwardSpeed: s.bvel[2], dragStaging: false });
 
   const W = truckWeight(p);
   const mass = W * INV_G;
@@ -166,7 +226,7 @@ export function stepTruck(s: Mtm2TruckState, p: Mtm2TruckParams, ctx: StepContex
     const k = p.spring[axleIdx], damper = p.damper[axleIdx];
     t.load = k * t.compression;
     if (t.onGround) {
-      const nLoad = t.load * (t.normal[0] * m[1] + t.normal[1] * m[4] + t.normal[2] * m[7]);
+      const nLoad = (driveline ? Math.max(0, t.load - damper * t.extensionRate) : t.load) * (t.normal[0] * m[1] + t.normal[1] * m[4] + t.normal[2] * m[7]);
       const w = toWorld(m, t.hub[0], t.hub[1], t.hub[2]);
       // CP4 reads the surface at the tire's bottom, so a lake under a tire on a prop is not water (10.3).
       const y = rules?.surfaceAtPoint ? s.pos[1] + w[1] - p.tireRadiusFt : s.pos[1] + w[1] + 100;
@@ -193,8 +253,9 @@ export function stepTruck(s: Mtm2TruckState, p: Mtm2TruckParams, ctx: StepContex
   const groundF: [number, number, number][] = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
   let totalGrip = s.tires.reduce((a, t) => a + t.grip, 0);
   const hook = ctx.wheelHook ?? null;
+  const own = driveline ? runDriveline(driveline, s, p, rules, force, mass, W, speed, dt, groundF) : null;
 
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; !own && i < 4; i++) {
     const t = s.tires[i];
     const front = i < 2;
     let brake = front ? c.brakeFront : c.brakeRear;
@@ -299,17 +360,10 @@ export function stepTruck(s: Mtm2TruckState, p: Mtm2TruckParams, ctx: StepContex
     const [fx, , fz] = groundF[i];
     const fb: [number, number, number] = [
       Math.cos(t.rollG) * fx,
-      Math.sin(t.rollG) * fx + Math.sin(t.pitchG) * fz,
+      own ? -(Math.sin(t.rollG) * fx + Math.sin(t.pitchG) * fz) : Math.sin(t.rollG) * fx + Math.sin(t.pitchG) * fz,
       Math.cos(t.pitchG) * fz,
     ];
-    const n = t.normal;
-    // CP4 beta 0.54 hotfix 4 (meshFullSupport): on a surface model the whole load, so a loop's wall and roof hold the tire.
-    // Beta 0.56: on the marked side of a loop of boxes too.
-    const fullSupport = (!!rules?.triangles?.meshFullSupport && t.supportSource === 3 && !!t.supportSurface)
-      || (t.supportSource === 2 && !!t.supportLoop);
-    const lw = toWorld(m, 0, t.load * (fullSupport ? 1 : n[1]), 0);
-    const s1 = dot(n, lw);
-    const nb = toBody(m, n[0] * s1, n[1] * s1, n[2] * s1);
+    const nb = supportForce(t, m, rules);
     t.force[0] = fb[0] + nb[0]; t.force[1] = fb[1] + nb[1]; t.force[2] = fb[2] + nb[2];
     for (let k = 0; k < 3; k++) tireSum[k] += t.force[k];
   }
@@ -323,7 +377,7 @@ export function stepTruck(s: Mtm2TruckState, p: Mtm2TruckParams, ctx: StepContex
   const [rotDamp, yawDamp] = trickDamping(rules, aloft);
   const moment = [
     -0.2 * qPitch * AREA[1] * L * qbar * rotDamp,
-    -0.4 * rYaw * AREA[0] * L * qbar * yawDamp,
+    -0.4 * rYaw * AREA[0] * L * (own ? speed * speed * 0.0011885 : qbar) * yawDamp,
     -0.2 * pRoll * AREA[0] * L * qbar * rotDamp,
   ];
 
@@ -350,6 +404,7 @@ export function stepTruck(s: Mtm2TruckState, p: Mtm2TruckParams, ctx: StepContex
     moment[1] += fx * (hz - cg[2]) - fz * (hx - cg[0]);
     moment[2] += fy * (hx - cg[0]) - fx * (travel - cg[1]);
   }
+  if (own) moment[0] += own.pitchMoment;
   moment[0] += s.impulseMoment / dt;
   s.impulseMoment = 0;
   // Optional: the pedals pitch the truck in the air, throttle nose up (a negative pitch moment), brakes nose down.
@@ -380,6 +435,7 @@ export function stepTruck(s: Mtm2TruckState, p: Mtm2TruckParams, ctx: StepContex
     const down = s.tires.reduce((a, t) => a + (t.onGround ? 1 : 0), 0);
     atRest = down + s.contactCount >= rules.restNeedsContacts;
   }
+  if (own?.driving) atRest = false;
   if (atRest) {
     s.bvel.fill(0); s.rates.fill(0); ivel = [0, 0, 0];
   }

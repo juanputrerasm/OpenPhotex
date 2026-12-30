@@ -43,7 +43,31 @@ function insideHullBox(hull: readonly (readonly number[])[], r: V3): boolean {
   return P11[2] <= r[2] && P11[0] <= r[0] && r[0] <= P12[0] && P11[1] <= r[1] && r[1] <= P9[1];
 }
 
+/**
+ * One contact of `contactTrucks`: what met, how fast and how deep. The rest is the host's to set, as given an inelastic
+ * hit between the two weights: a hook changes what it wants of it.
+ */
+export interface TruckContactPoint {
+  /** 0 a hull's point in the other's hull, 1 a tire against a tire, 2 a tire against the other's hull. */
+  readonly kind: 0 | 1 | 2;
+  /** The speed they close at along the contact, ft/s, and how far one is in the other, ft. */
+  readonly closing: number;
+  readonly depth: number;
+  /** The two trucks' masses for this contact, slugs, in the order `contactTrucks` was given them. */
+  masses: [number, number];
+  /** 0 to 1: how much of the closing speed they part with again. 0 as given. */
+  bounce: number;
+  /** 0 to 1: how much of the hit there is. 1 as given; with 0 they pass through each other. */
+  strength: number;
+  /** 0 to 1: how much of the depth they are moved apart at once. 1 as given. */
+  push: number;
+}
+export type TruckContactHook = (contact: TruckContactPoint) => void;
+
 interface PairForces {
+  /** `contactTrucks`: the host's hook, the masses in the pair's order, and what has been dealt, lb s. */
+  points?: { hook: TruckContactHook; masses: readonly [number, number]; impulse: number };
+
   /** Each truck's force and moment in its own axes, from the last contact. */
   a: { f: V3; m: V3 } | null;
   b: { f: V3; m: V3 } | null;
@@ -129,6 +153,13 @@ function respond(
     if (A[2] <= A[1]) { if (t[2] !== 0) k = 2; } else if (t[1] !== 0) k = 1;
   } else if (A[2] <= A[0]) { if (t[2] !== 0) k = 2; } else if (t[0] !== 0) k = 0;
   if (k < 0) return;
+  if (out.points) {
+    const n: V3 = [0, 0, 0];
+    n[k] = r[k] >= 0 ? 1 : -1;
+    out.hull = true;
+    impact(O, T, first, 0, r, P, n, [dx, dy, dz][k], out.points);
+    return;
+  }
   const tk = A[k];
   const push = toWorld(mo, v[0] * tk, v[1] * tk, v[2] * tk);
   // The faster truck moves.
@@ -259,6 +290,12 @@ function respondWheels(
     if (ta === 0) return;
     depth = da; N = D;
   }
+  if (out.points) {
+    out.wheels = true;
+    if (radial && l > 1e-8) impact(A, B, first, 1, RA, RB, scale(e, 1 / l), L - l, out.points);
+    else impact(A, B, first, 1, RA, RB, D, da, out.points);
+    return;
+  }
   // The faster truck moves out.
   const push = toWorld(mA, ...scale(N, depth + 0.05));
   if (A === slow) for (let i = 0; i < 3; i++) B.s.pos[i] += push[i];
@@ -281,4 +318,92 @@ function respondWheels(
   out.wheels = true;
   const forA = { f: fA, m: cross(RA, fA) }, forB = { f: fB, m: cross(RB, fB) };
   if (A === first) { out.a = forA; out.b = forB; } else { out.a = forB; out.b = forA; }
+}
+
+/**
+ * Two trucks met as bodies with weights. NOT the game's: an opt-in host choice in the place of `collideTrucks`. The game's
+ * own contact tests find where they touch, and a tire against a hull besides, which the game does not look for; each
+ * contact is then dealt with at once, as an impulse at the point that both trucks turn with, so momentum is kept and
+ * nothing gains energy. `hook` may change each one (`TruckContactPoint`). `masses` in slugs; a truck whose mass here is
+ * not its own turns as one that much heavier would. Returns what met and the impulses dealt, lb s.
+ *
+ * From OpenMetalCrush pull request 58 (och-dx).
+ */
+export function contactTrucks(a: TruckBody, b: TruckBody, masses: readonly [number, number], hook: TruckContactHook, rules: Mtm2Rules = MTM2_RULES, worldFt = 8192): TruckContact & { impulse: number } {
+  return withNearest(b.s, a.s.pos[0], a.s.pos[2], () => {
+    const points = { hook, masses, impulse: 0 }, out: PairForces = { a: null, b: null, hull: false, wheels: false, points };
+    if (a.s.heliTimer <= 0 && b.s.heliTimer <= 0 && len(sub(a.s.pos, b.s.pos)) < truckRadius(a.p) + truckRadius(b.p)) {
+      for (const [O, T] of [[a, b], [b, a]]) {
+        pass(O, T, a, 0, 1, a, out);
+        wheels(O, T, a, 0, 1, a, out, rules);
+        wheelsOnHull(O, T, a, out, points);
+      }
+    }
+    return { hull: out.hull, wheels: out.wheels, impulse: points.impulse };
+  }, worldFt);
+}
+
+/** One contact at `rA` of `A` and `rB` of `B`, each in its own axes; `n` is the way out of `A`, in `A`'s. No friction. */
+function impact(A: TruckBody, B: TruckBody, first: TruckBody, kind: 0 | 1 | 2, rA: V3, rB: V3, n: V3, depth: number, points: NonNullable<PairForces["points"]>): void {
+  const world = toWorld(A.s.matrix, ...n);
+  const bodies = [A, B], axes = [scale(n, -1), toBody(B.s.matrix, ...world)];
+  let closing = 0;
+  const levers = [rA, rB].map((r, i) => {
+    const arm = sub(r, bodies[i].p.cgOffset);
+    closing -= dot(pointVelocity(bodies[i].s, arm), axes[i]);
+    return cross(arm, axes[i]);
+  });
+  if (!(closing > 0)) return;
+  // The hook sees the pair in the order it was given.
+  const swap = A !== first, contact: TruckContactPoint = { kind, closing, depth, masses: [points.masses[0], points.masses[1]], bounce: 0, strength: 1, push: 1 };
+  points.hook(contact);
+  const mass = swap ? [contact.masses[1], contact.masses[0]] : contact.masses;
+  // The inertia is kept in roll, pitch, yaw order, and goes up with the mass.
+  let inverse = 0;
+  const turns = levers.map((lever, i) => {
+    const { inertia: [roll, pitch, yaw], massSlug } = bodies[i].p;
+    const turn = [pitch, yaw, roll].map((own, k) => (lever[k] * massSlug) / (mass[i] * own));
+    inverse += 1 / mass[i] + dot(lever, turn);
+    return turn;
+  });
+  if (!(inverse > 0)) return;
+  const impulse = ((contact.strength * (1 + contact.bounce)) * closing) / inverse;
+  points.impulse += impulse;
+  bodies.forEach(({ s }, i) => {
+    const shift = ((contact.push * Math.max(0, depth)) * mass[1 - i]) / (mass[0] + mass[1]);
+    for (let k = 0; k < 3; k++) {
+      s.pos[k] += world[k] * (i === 0 ? -shift : shift);
+      s.bvel[k] += (axes[i][k] * impulse) / mass[i];
+      s.rates[(k + 1) % 3] += turns[i][k] * impulse;
+    }
+  });
+}
+
+/**
+ * The tires of `A` against the hull of `B`: a big tire can be against the side of a low body with no hull corner in
+ * the other's hull and no tire on a tire. Each tire, as its axle with a radius, against the two halves of the hull box.
+ */
+function wheelsOnHull(A: TruckBody, B: TruckBody, first: TruckBody, out: PairForces, points: NonNullable<PairForces["points"]>): void {
+  const h = B.p.scrapePoints;
+  const boxes: [V3, V3][] = [[[h[0][0], h[0][1], 0], [h[1][0], h[2][1], h[0][2]]], [[h[10][0], h[10][1], h[10][2]], [h[11][0], h[8][1], 0]]];
+  const inB = (w: V3) => toBody(B.s.matrix, ...w), r = A.p.tireRadiusFt;
+  for (let i = 0; i < 4; i++) {
+    const half = inB(toWorld(A.s.matrix, ...halfAxis(A, i))), length = len(half);
+    if (length < 1e-8) continue;
+    const dir = scale(half, 1 / length);
+    for (const [lo, hi] of boxes) {
+      if (![0, 1, 2].every((k) => lo[k] <= hi[k])) continue;
+      const held = (p: V3) => p.map((v, k) => Math.max(lo[k], Math.min(hi[k], v))) as V3;
+      const hub = inB(sub(add(A.s.pos, toWorld(A.s.matrix, ...A.s.tires[i].hub)), B.s.pos));
+      // The point of the axle nearest the box, found from each to the other in turn.
+      let q = hub;
+      for (let turn = 0; turn < 3; turn++) q = add(hub, scale(dir, Math.max(-length, Math.min(length, dot(dir, sub(held(q), hub))))));
+      const rB = held(q), away = sub(rB, q), distance = len(away);
+      if (distance < 1e-8 || distance >= r || Math.abs(dot(sub(rB, hub), dir)) > length + 1e-6) continue;
+      const n = toBody(A.s.matrix, ...toWorld(B.s.matrix, ...scale(away, 1 / distance)));
+      const rA = toBody(A.s.matrix, ...sub(add(B.s.pos, toWorld(B.s.matrix, ...rB)), A.s.pos));
+      out.wheels = true;
+      impact(A, B, first, 2, rA, rB, n, r - distance, points);
+    }
+  }
 }

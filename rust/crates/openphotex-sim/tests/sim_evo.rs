@@ -415,3 +415,43 @@ fn every_stock_trk_maps_to_the_evo_model() {
         assert_eq!(count, expected, "{game}");
     }
 }
+
+struct Drive<F: Fn(&mut TruckDriveline)>(F);
+impl<F: Fn(&mut TruckDriveline)> DrivelineHook for Drive<F> {
+    fn drive(&self, t: &mut TruckDriveline) {
+        (self.0)(t)
+    }
+}
+
+#[test]
+fn a_hosts_own_driveline_has_the_gears_the_forces_and_the_transfer_case() {
+    let mut v = vehicle(&EVO2_RULES, [4000.0, 27.0, 4000.0], gear::FIRST);
+    let mut run = |v: &mut Vehicle, hook: &dyn DrivelineHook, steps: usize| {
+        for _ in 0..steps {
+            let ctx = StepContext { driveline: Some(hook), ..StepContext::new(&v.ground, true, 1, false) };
+            step_evo_truck(&mut v.state, &v.params, &ctx, 1.0 / 60.0);
+            post_step_evo_truck(&mut v.state.base, &v.params.base, &v.ground, 1.0 / 60.0);
+        }
+    };
+    v.state.evo.handbrake = true;
+    let grip = std::cell::Cell::new(0.0);
+    run(&mut v, &Drive(|t| {
+        assert_eq!(t.brake_rear, 0.0);
+        if t.wheels[2].on_ground {
+            grip.set(t.wheels[2].grip);
+        }
+    }), 120);
+    // The handbrake takes nothing off the rear tires' grip here: 1.75 on their share of 4000 lb.
+    assert!(grip.get() > 900.0 && grip.get() < 2200.0, "{}", grip.get());
+    run(&mut v, &Drive(|t| {
+        (t.gear, t.rpm, t.transfer, t.driving) = (6, 3210.0, 2, true);
+        for w in &mut t.wheels {
+            w.spin = 11.0;
+            w.force = if w.on_ground { 200.0 } else { 0.0 };
+        }
+    }), 180);
+    let s = &v.state;
+    assert_eq!((s.controls.gear, s.rpm, s.evo.transfer), (6, 3210.0, 2));
+    assert!(s.tires.iter().all(|t| t.spin == 11.0));
+    assert!(s.bvel[2] > 12.0 && s.bvel[2] < 20.0, "{}", s.bvel[2]);
+}

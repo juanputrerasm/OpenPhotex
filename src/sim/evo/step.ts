@@ -14,7 +14,7 @@ import { eulerToMatrix, wrapPi } from "../mtm2/math.ts";
 import { groundWeatherGrip } from "../mtm2/world/ground.ts";
 import { surfaceType } from "../mtm2/world/surface.ts";
 import {
-  holdRule, integrateOrientation, lateralCoefficient, probeContacts, tireFrame, tireGeometry, type StepContext, type TireFrame,
+  holdRule, integrateOrientation, lateralCoefficient, probeContacts, runDriveline, tireFrame, tireGeometry, type StepContext, type TireFrame,
 } from "../mtm2/truck/dynamics.ts";
 import { solveHullContacts, type ContactResult } from "../mtm2/truck/contacts.ts";
 import { fluidAreas } from "../mtm2/truck/water-drag.ts";
@@ -129,12 +129,14 @@ export function stepEvoTruck(s: EvoTruckState, p: EvoTruckParams, ctx: StepConte
   for (let i = 0; i < 4; i++) tireGeometry(s, p, i);
 
   // Grip setup, effective final ratio, gearbox (§3).
-  if (e.handbrake) c.brakeRear = 1;
-  const cf = evoTireCF(s, p);
+  // A host's own driveline (mtm2/truck/driveline-hook.ts), when given, is instead of the gearbox and all of §5.2 to §6.
+  const driveline = ctx.driveline ?? null;
+  if (e.handbrake && !driveline) c.brakeRear = 1;
+  const cf = driveline ? spec.tireCF.map((v) => v * p.evo.tireCFModifier) : evoTireCF(s, p);
   e.finalRatio = spec.finalDrive * spec.axleRatio * (e.transfer === 2 ? spec.xfrLowRatio : 1);
   const fr = e.finalRatio;
   const r = p.tireRadiusFt;
-  stepEvoGearbox(c, spec, s.rpm, s.bvel[2], fr, r, p.autoShift);
+  if (!driveline) stepEvoGearbox(c, spec, s.rpm, s.bvel[2], fr, r, p.autoShift);
 
   // Gravity (§4): Evo 2 pulls a vehicle with every tire off the ground at 1.75 g.
   const W = p.weightLb;
@@ -162,7 +164,7 @@ export function stepEvoTruck(s: EvoTruckState, p: EvoTruckParams, ctx: StepConte
     const axleIdx = i < 2 ? 0 : 1;
     t.load = p.spring[axleIdx] * t.compression;
     if (t.onGround) {
-      const nLoad = t.load * (t.normal[0] * m[1] + t.normal[1] * m[4] + t.normal[2] * m[7]);
+      const nLoad = (driveline ? Math.max(0, t.load - p.damper[axleIdx] * t.extensionRate) : t.load) * (t.normal[0] * m[1] + t.normal[1] * m[4] + t.normal[2] * m[7]);
       const w = toWorld(m, t.hub[0], t.hub[1], t.hub[2]);
       t.surface = ctx.ground.surface(s.pos[0] + w[0], s.pos[1] + w[1] + 100, s.pos[2] + w[2]);
       const type = surfaceType(t.surface);
@@ -178,14 +180,21 @@ export function stepEvoTruck(s: EvoTruckState, p: EvoTruckParams, ctx: StepConte
   }
 
   // The driveline (§5.3, §6): centre split, then each tire, each axle's differential after its tires.
-  evoCentreSplit(spec, e.splitOffset, e.split, e.slip);
+  if (!driveline) evoCentreSplit(spec, e.splitOffset, e.split, e.slip);
   const ratio = evoGearRatio(spec, c.gear);
   const inertia = evoDriveInertia(spec, c.gear, fr);
   const frames: (TireFrame | null)[] = [null, null, null, null];
   const groundF: V3[] = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
   const totalGrip = s.tires.reduce((a, t) => a + t.grip, 0);
   const rpmPerSpin = (60 * ratio * fr) / TWO_PI;
-  for (let i = 0; i < 4; i++) {
+  const own = driveline ? runDriveline(driveline, s, p, ctx.ground.rules, force, mass, W, speed, dt, groundF, e.transfer) : null;
+  if (own) {
+    e.transfer = own.transfer;
+    // The game's own driveline begins afresh if it is given the vehicle back.
+    e.slip.fill(0);
+    e.torque = e.neutralRpm = 0;
+  }
+  for (let i = 0; !own && i < 4; i++) {
     const t = s.tires[i];
     const front = i < 2;
     const axleIdx = front ? 0 : 1;
@@ -275,7 +284,8 @@ export function stepEvoTruck(s: EvoTruckState, p: EvoTruckParams, ctx: StepConte
   for (let i = 0; i < 4; i++) {
     const t = s.tires[i];
     const [fx, , fz] = groundF[i];
-    const fb: V3 = [Math.cos(t.rollG) * fx, Math.sin(t.rollG) * fx + Math.sin(t.pitchG) * fz, Math.cos(t.pitchG) * fz];
+    const up = Math.sin(t.rollG) * fx + Math.sin(t.pitchG) * fz;
+    const fb: V3 = [Math.cos(t.rollG) * fx, own ? -up : up, Math.cos(t.pitchG) * fz];
     const n = t.normal;
     const lw = toWorld(m, 0, t.load * n[1], 0);
     const s1 = dot(n, lw);
@@ -294,7 +304,7 @@ export function stepEvoTruck(s: EvoTruckState, p: EvoTruckParams, ctx: StepConte
   const cmq = rules.rollPitchDamping ?? spec.cmq, clp = rules.rollPitchDamping ?? spec.clp;
   // The host's trick handling (mtm2/truck/trick.ts), on the session's rules; none set is Evo's.
   const [rotDamp, yawDamp] = trickDamping(ctx.ground.rules, airborne);
-  const moment = [cmq * qPitch * A[1] * L * qbar * rotDamp, spec.cnr * rYaw * A[0] * L * qbar * yawDamp, clp * pRoll * A[0] * L * qbar * rotDamp];
+  const moment = [cmq * qPitch * A[1] * L * qbar * rotDamp, spec.cnr * rYaw * A[0] * L * (own ? speed * speed * 0.0011885 : qbar) * yawDamp, clp * pRoll * A[0] * L * qbar * rotDamp];
 
   // Hull contacts (§7) with Evo's friction.
   const contacts = solveHullContacts(s, p.inertia, ctx.ground, force as V3, mass, W, dt, { factor: rules.hullFrictionFactor, mu: evoSurfaceMu });
@@ -318,6 +328,7 @@ export function stepEvoTruck(s: EvoTruckState, p: EvoTruckParams, ctx: StepConte
     moment[1] += fx * (hz - cg[2]) - fz * (hx - cg[0]);
     moment[2] += fy * (hx - cg[0]) - fx * (travel - cg[1]);
   }
+  if (own) moment[0] += own.pitchMoment;
   moment[0] += s.impulseMoment / dt;
   s.impulseMoment = 0;
   moment[0] += trickPitchMoment(ctx.ground.rules, airborne, c.throttle, c.brakeFront, c.brakeRear, p.inertia[1]);
@@ -338,7 +349,7 @@ export function stepEvoTruck(s: EvoTruckState, p: EvoTruckParams, ctx: StepConte
   let ivel = toWorld(m, s.bvel[0], s.bvel[1], s.bvel[2]);
   const iv = Math.hypot(ivel[0], ivel[1], ivel[2]);
   s.prevPos.set(s.pos);
-  const atRest = iv < 0.1 || (iv < 0.5 && contacts.count >= 3);
+  const atRest = !own?.driving && (iv < 0.1 || (iv < 0.5 && contacts.count >= 3));
   if (atRest) {
     s.bvel.fill(0); s.rates.fill(0); ivel = [0, 0, 0];
   }

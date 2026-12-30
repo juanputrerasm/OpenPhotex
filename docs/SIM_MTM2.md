@@ -49,6 +49,7 @@ plain arrays and objects, so a state can be posted between workers or saved as i
 | `truck/water-drag.ts` | `fluidAreas`: density times area per body axis from submerged wheels and hull faces, the rest at air density; the splash flag |
 | `truck/object-support.ts` | the game's in-water rule for the sounds (`inWaterForSound`, retail 0x41bbd0: a hub under the water there, or a tire on the ground on 300 or 1300); and a host choice that is not the game's, StepContext `dryOnObjects` (OpenMTM2's): a tire held up by anything but the terrain reads Default (0) in place of the terrain's water or deep water (`tireOnObject`, `objectSurfaceValue`) |
 | `truck/wheel-hook.ts` | not the game's: what a host's `wheelHook` sees and may change of each wheel ("A wheel hook") |
+| `truck/driveline-hook.ts` | not the game's: a host's own driveline in place of the game's ("A driveline of the host's own") |
 | `collide/truck-pair.ts` | what the truck-box pair tests share: the contact record, the pushable force law, last step's hubs |
 | `../cp4/rules.ts` | Community Patch 4's rules (`CP4_RULES`, `CP4_CLASSIC_RULES`, `cp4Substeps`) |
 | `../cp4/coll-shape.ts` | CP4's collision shapes: k-DOP hull test, grid, ray, tire-cylinder and point queries |
@@ -326,7 +327,29 @@ game's to the bit.
 | `beforeDrive(wheel)` | Every wheel in turn. On the ground: once the engine has followed the wheel, before the brake and drive forces. In the air: before the engine winds down | `brake`; on the ground also `torqueRpm` and `torqueScale` |
 | `afterDrive(wheel, force)` | The same wheel, on the ground only, once its force is held to the tire's limit | `force` (used as given), `spin`, `gripScale` (on the grip left for cornering) |
 
-The host decides which trucks get a hook. The 4x4 Evolution and CART Precision Racing steps have none.
+The host decides which trucks get a hook. The 4x4 Evolution and CART Precision Racing steps do not call it.
+
+### A driveline of the host's own
+
+StepContext `driveline` (`sim/mtm2/truck/driveline-hook.ts`) goes further: `drive(truck)`, once a step, takes the place of
+the game's gearbox, engine, brakes and tire forces. It is given the controls, the mass and, for each wheel, its grip, its
+speeds along and across its heading, its place and its spin; it sets each wheel's `force`, `sideForce` and `spin`, and the
+truck's `gear`, `rpm`, `transfer`, `pitchMoment` and `driving`. The springs, ground, hull, drag and integration stay the game's.
+`wheelHook` is not called for such a truck. Left out, the step is the game's to the bit.
+
+So that forces and motion agree, four things of the step differ while a driveline is set: a tire's grip counts the
+damper's share of its load; the wheel speeds are those the step would end with but for the tires; the forces on a slope
+are turned into the body by the transpose of the speeds' own turn; and turning is damped by the real speed, without the
+game's least of 150 ft/s. `stepEvoTruck` takes the same hook (`docs/SIM_EVO.md`); CART Precision Racing's step does not. The idea, and these four, come from OpenMetalCrush pull request 58 by Dmitri (och-dx).
+
+### Trucks as bodies with weights
+
+`contactTrucks(a, b, masses, hook)` (`sim/mtm2/collide/truck-truck.ts`) can be called where the host would call
+`collideTrucks`. The game's own contact tests find where two trucks touch, and a tire against a hull is looked for besides;
+each contact is dealt with at once as an impulse at its point, by the two masses and the trucks' inertias, without
+friction. Momentum is kept and nothing gains energy. The hook is given each contact (what met, closing speed, depth) and may
+change its `masses`, `bounce`, `strength` and `push`. The call returns what met and the impulses dealt in lb s.
+`collideTrucks` is untouched. From OpenMetalCrush pull request 58 by Dmitri (och-dx).
 
 ## Summit Rumble
 

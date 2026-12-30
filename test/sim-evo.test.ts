@@ -233,3 +233,36 @@ test("the garage's settings change the figures as the game's setters do (EVO2_PH
   assert.equal(E.EVO2_RULES.twoWayCheckpoints, true);
   assert.equal(E.EVO1_RULES.twoWayCheckpoints, false);
 });
+
+test("a host's own driveline: the gears, the forces and the transfer case are its own", () => {
+  const { params, state } = vehicle(E.EVO2_RULES, [4000, 27, 4000]);
+  const ground = world();
+  ground.rules = E.EVO2_RULES;
+  let asked = 0, grip = 0;
+  const run = (drive: (t: S.TruckDriveline) => void, steps: number) => {
+    for (let i = 0; i < steps; i++) {
+      E.stepEvoTruck(state, params, { ground, human: true, difficulty: 1, sonicTrack: false, driveline: { drive } }, 1 / 60);
+      S.postStepTruck(state, params, ground, 1 / 60);
+    }
+  };
+  state.evo.handbrake = true;
+  run((t) => { asked++; if (t.wheels[2].onGround) grip = t.wheels[2].grip; assert.equal(t.brakeRear, 0); }, 120);
+  assert.equal(asked, 120);
+  // The handbrake takes nothing off the rear tires' grip here: 1.75 on their share of 4000 lb.
+  assert.ok(grip > 900 && grip < 2200, String(grip));
+  run((t) => {
+    assert.equal(t.transfer, state.evo.transfer);
+    t.gear = 6; t.rpm = 3210; t.transfer = 2; t.driving = true;
+    for (const w of t.wheels) { w.spin = 11; if (w.onGround) w.force = 200; }
+  }, 180);
+  assert.deepEqual([state.controls.gear, state.rpm, state.evo.transfer], [6, 3210, 2]);
+  assert.ok(state.tires.every((t) => t.spin === 11));
+  // 800 lb on 4000 for three seconds, less the drag.
+  assert.ok(state.bvel[2] > 12 && state.bvel[2] < 20, String(state.bvel[2]));
+});
+
+test("the engine's rated power, where the .TRK gives it", () => {
+  assert.equal(spec().ratedHp, undefined);
+  const text = new TextDecoder("latin1").decode(TRK).replace("eng.redline", "eng.maxHP\r\n210\r\neng.redline");
+  assert.equal(E.evoSpecFromTrk(parseEvoTrk(latin1(text), "TEST.TRK")).ratedHp, 210);
+});

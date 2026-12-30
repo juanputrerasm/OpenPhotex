@@ -50,6 +50,16 @@ reaches its limiter (redline - 250) or falls under the downshift rpm.
 
 The surface mu (`EVO_SURFACE_MU`) and tread tables (`EVO_TREAD_FACTORS`) are the same in both.
 
+## A driveline of the host's own
+
+`stepEvoTruck` takes StepContext `driveline` as MTM2's step does (`docs/SIM_MTM2.md`, "A driveline of the host's own"): it
+is not the game's, and without one the step is the game's to the bit. It stands in for the gearbox, the engine, the
+wheelspin, the centre split and the differentials, and every tire force. The four things that differ there differ here, and
+two more: a tire has its own CF times `tireCFModifier`, without what the grip setup takes off for the wheel, the brakes and
+the handbrake; and the handbrake no longer presses the rear pedal, so a host tells its driveline of it. `transfer` is the
+transfer case's mode, which the driveline may change. `ratedHp` in the figures is the .TRK's `eng.maxHP`, which the game
+only shows.
+
 ## Non-Evo vehicles
 
 `evoSpecFromMtm2` is the port's rule for an MTM truck or a CPR car under Evo physics: MTM2's own

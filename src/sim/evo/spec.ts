@@ -64,6 +64,8 @@ export interface EvoVehicleSpec {
   axleRatio: number;
   xfrLowRatio: number;
   redline: number;
+  /** The engine's rated power, hp (`eng.maxHP`, which the game only shows); unset when the file gives none. */
+  ratedHp?: number;
   upshiftRpm: number;
   dnshiftRpm: number;
   /** Torque at 0, 500, 1000 ... rpm, lb ft. */
@@ -122,6 +124,7 @@ export function evoSpecFromTrk(trk: EvoTrk): EvoVehicleSpec {
     axleRatio: num(s["xm.axle_ratio"], 1) || 1,
     xfrLowRatio: num(s["xm.xfrLowRatio"], 1) || 1,
     redline: num(s["eng.redline"], 5600),
+    ...(num(s["eng.maxHP"], 0) > 0 ? { ratedHp: num(s["eng.maxHP"], 0) } : {}),
     upshiftRpm: num(s["eng.upshift_rpm"], 4500),
     dnshiftRpm: num(s["eng.dnshift_rpm"], 2000),
     torqueTable: list(s["eng.torqueTable[]"]),
